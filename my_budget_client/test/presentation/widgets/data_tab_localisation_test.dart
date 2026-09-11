@@ -81,7 +81,7 @@ void main() {
           onPressed: () => showDialog<void>(
             context: context,
             builder: (_) => DeleteAccountDialog(
-              accountToDelete: target,
+              accountsToDelete: [target],
               allAccounts: [target, _account('a2', 'Карта')],
             ),
           ),

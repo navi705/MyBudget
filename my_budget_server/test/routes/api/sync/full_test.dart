@@ -33,9 +33,19 @@ void main() {
         hasMore: false,
       ),
     );
+    when(repo.datasetId).thenAnswer((_) async => 'dataset-1');
   });
 
   group('GET /api/sync/full', () {
+    test('the snapshot names the body of data it came from', () async {
+      final response = await route.onRequest(
+        contextFor(Request.get(Uri.parse('http://localhost/api/sync/full'))),
+      );
+
+      final body = jsonDecode(await response.body()) as Map<String, dynamic>;
+      expect(body['dataset_id'], 'dataset-1');
+    });
+
     test('a non-GET method is rejected without touching the repository',
         () async {
       final response = await route.onRequest(

@@ -49,6 +49,12 @@ final GoRouter router = GoRouter(
       builder: (context, state, child) {
         return MainScreen(child: child);
       },
+      // The shell holds the navigation destinations - the routes MainScreen
+      // lists as rail/bottom-bar items (see main_screen.dart) - and nothing
+      // else. A route in here with no destination leaves the nav bar on
+      // screen with nothing selected; put anything that is not a destination
+      // (e.g. a Settings sub-page) alongside the top-level routes below
+      // instead.
       routes: <RouteBase>[
         GoRoute(
           path: AppRoutes.dashboard,
@@ -86,23 +92,11 @@ final GoRouter router = GoRouter(
             return _buildPage(const SettingsScreen());
           },
         ),
-        GoRoute(
-          path: AppRoutes.hotKeys,
-          pageBuilder: (context, state) {
-            return _buildPage(const HotKeysScreen());
-          },
-        ),
         if (kDebugMode)
           GoRoute(
             path: AppRoutes.debug,
             pageBuilder: (context, state) => _buildPage(const DebugScreen()),
           ),
-        GoRoute(
-          path: AppRoutes.manageAccountStyles,
-          pageBuilder: (context, state) {
-            return _buildPage(const ManageStylesScreen());
-          },
-        ),
       ],
     ),
     GoRoute(
@@ -150,6 +144,18 @@ final GoRouter router = GoRouter(
       path: AppRoutes.themeSettings,
       pageBuilder: (context, state) {
         return _buildPage(const ThemeSettingsScreen());
+      },
+    ),
+    GoRoute(
+      path: AppRoutes.hotKeys,
+      pageBuilder: (context, state) {
+        return _buildPage(const HotKeysScreen());
+      },
+    ),
+    GoRoute(
+      path: AppRoutes.manageAccountStyles,
+      pageBuilder: (context, state) {
+        return _buildPage(const ManageStylesScreen());
       },
     ),
     GoRoute(

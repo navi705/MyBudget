@@ -14,6 +14,12 @@ import 'package:my_budget_client/presentation/blocs/categories/categories_bloc.d
 import 'package:my_budget_client/presentation/blocs/currency/currency_bloc.dart';
 import 'package:my_budget_client/presentation/blocs/currency_converter/currency_converter_bloc.dart';
 import 'package:my_budget_client/presentation/blocs/styles/styles_bloc.dart';
+// Only the two events this screen sends to the history: the rest of that
+// library repeats names the accounts bloc also exports.
+import 'package:my_budget_client/presentation/blocs/transactions/transactions_bloc.dart'
+    show ActiveDateRangeChanged, NonDateFiltersChanged, TransactionsBloc;
+import 'package:my_budget_client/domain/repositories/transaction_repository.dart'
+    show TransactionFilters;
 import 'package:my_budget_client/presentation/routes/app_routes.dart';
 import 'package:my_budget_client/presentation/screens/categories_screen.dart'
     show AddEditCategoryDialog;
@@ -28,6 +34,7 @@ import 'package:my_budget_client/presentation/widgets/total_balance_summary_widg
 import 'package:my_budget_client/presentation/widgets/multi_level_tooltip.dart';
 import 'package:my_budget_client/presentation/widgets/screen_shortcuts.dart';
 import 'package:my_budget_client/presentation/widgets/generic/app_state_view.dart';
+import 'package:my_budget_client/presentation/widgets/generic/bloc_refresh_indicator.dart';
 import 'package:my_budget_client/core/theme/pane_layout.dart';
 import 'package:my_budget_client/core/utils/dialog_utils.dart';
 
@@ -206,51 +213,27 @@ class _AccountsScreenState extends State<AccountsScreen> {
     AccountsBloc bloc,
     List<String> accountIds,
   ) {
-    final l10n = context.l10n;
+    final state = bloc.state;
+    if (state is! AccountsLoadSuccess) return;
 
-    if (accountIds.length == 1) {
-      final accountId = accountIds.first;
-      final state = bloc.state;
-      if (state is AccountsLoadSuccess) {
-        // The selection is a set of ids and the list is a snapshot of the
-        // rows: a pull that removes an account leaves the selection pointing
-        // at it, and there is then nothing to confirm the deletion of.
-        final account = state.accounts.firstWhereOrNull(
-          (a) => a.id == accountId,
-        );
-        if (account == null) return;
-        DialogUtils.showAppDialog(
-          context: context,
-          resizeToAvoidBottomInset: false,
-          child: DeleteAccountDialog(
-            accountToDelete: account,
-            allAccounts: state.accounts,
-          ),
-        );
-      }
-      return;
-    }
+    // The selection is a set of ids and the list is a snapshot of the rows: a
+    // pull that removes an account leaves the selection pointing at it, and
+    // there is then nothing to confirm the deletion of.
+    final accounts = accountIds
+        .map((id) => state.accounts.firstWhereOrNull((a) => a.id == id))
+        .nonNulls
+        .toList();
+    if (accounts.isEmpty) return;
 
+    // One account or twenty, the same dialog: a selection used to get a bare
+    // "everything goes" confirmation, with the offer to move the transactions
+    // somewhere reserved for deleting a single account.
     DialogUtils.showAppDialog(
       context: context,
       resizeToAvoidBottomInset: false,
-      child: AlertDialog(
-        title: Text(l10n.deleteAccountsConfirmTitle(accountIds.length)),
-        content: Text(l10n.deleteAccountsConfirmMessage),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context, rootNavigator: true).pop(),
-            child: Text(l10n.cancelButton),
-          ),
-          TextButton(
-            onPressed: () {
-              // For multiple accounts, default to cascading delete (delete w/ transactions)
-              bloc.add(DeleteMultipleAccounts(accountIds));
-              Navigator.of(context, rootNavigator: true).pop();
-            },
-            child: Text(l10n.deleteAllButton),
-          ),
-        ],
+      child: DeleteAccountDialog(
+        accountsToDelete: accounts,
+        allAccounts: state.accounts,
       ),
     );
   }
@@ -401,6 +384,33 @@ class _AccountsScreenState extends State<AccountsScreen> {
     action(bloc, state);
   }
 
+  /// Opens the history on one account's rows, over the whole of its life.
+  ///
+  /// A balance is a claim about a list of transactions, and until now this
+  /// screen made the claim without offering the list: tapping a row opened the
+  /// account's settings, and reaching its rows meant knowing that the history's
+  /// filter dialog has an account picker in it - and then that the period bar
+  /// above it hides everything outside the current month, which is where a
+  /// figure inherited from years of imports is not.
+  ///
+  /// So both are set: the account, and a range wide enough to hold every date
+  /// this app will accept in the first place (the transaction form's own date
+  /// picker runs 2000 to 2100). What the balance is made of is then simply the
+  /// list on screen.
+  void _openAccountTransactions(BuildContext context, Account account) {
+    final id = account.id;
+    if (id == null) return;
+
+    context.read<TransactionsBloc>()
+      ..add(NonDateFiltersChanged(TransactionFilters(accountId: [id])))
+      ..add(
+        ActiveDateRangeChanged(
+          DateTimeRange(start: DateTime(2000), end: DateTime(2100)),
+        ),
+      );
+    context.go(AppRoutes.transactions);
+  }
+
   /// Account creation, reached from the button, the hotkey, the empty-area menu
   /// and from any entry point refused for want of an account.
   ///
@@ -542,6 +552,10 @@ class _AccountsScreenState extends State<AccountsScreen> {
           ),
         const PopupMenuDivider(),
         PopupMenuItem(
+          value: 'show_transactions',
+          child: Text(l10n.contextMenuShowTransactions),
+        ),
+        PopupMenuItem(
           value: 'add_transaction',
           child: Text(l10n.contextMenuAddTransaction),
         ),
@@ -578,6 +592,8 @@ class _AccountsScreenState extends State<AccountsScreen> {
       bloc.add(SelectAllAccounts());
     } else if (value == 'deselect_all') {
       bloc.add(ClearSelection());
+    } else if (value == 'show_transactions') {
+      _openAccountTransactions(context, account);
     } else if (value == 'add_transaction') {
       // The account comes from the row that was right-clicked, but an income or
       // an expense also needs a category to be saved.
@@ -737,10 +753,11 @@ class _AccountsScreenState extends State<AccountsScreen> {
               return true;
             }
             final changed =
-                previous.recentlyDeletedAccount !=
-                current.recentlyDeletedAccount;
-            final isNowNotNull = current.recentlyDeletedAccount != null;
-            return changed && isNowNotNull;
+                previous.recentlyDeletedAccounts !=
+                current.recentlyDeletedAccounts;
+            final isNowNotEmpty =
+                current.recentlyDeletedAccounts?.isNotEmpty ?? false;
+            return changed && isNowNotEmpty;
           },
           listener: (context, state) {
             final error = state.error;
@@ -752,8 +769,8 @@ class _AccountsScreenState extends State<AccountsScreen> {
                 );
               return;
             }
-            final recentlyDeleted = state.recentlyDeletedAccount;
-            if (recentlyDeleted != null) {
+            final recentlyDeleted = state.recentlyDeletedAccounts;
+            if (recentlyDeleted != null && recentlyDeleted.isNotEmpty) {
               final scaffoldMessenger = ScaffoldMessenger.of(context);
               scaffoldMessenger.removeCurrentSnackBar();
 
@@ -761,10 +778,15 @@ class _AccountsScreenState extends State<AccountsScreen> {
                   .showSnackBar(
                     SnackBar(
                       showCloseIcon: true,
-                      closeIconColor: Colors.white,
                       duration: const Duration(seconds: 4),
                       content: Text(
-                        l10n.itemDeletedMessage(recentlyDeleted.name),
+                        l10n.itemDeletedMessage(
+                          recentlyDeleted.length == 1
+                              ? recentlyDeleted.single.name
+                              : l10n.selectedCountLabel(
+                                  recentlyDeleted.length.toString(),
+                                ),
+                        ),
                       ),
                       action: SnackBarAction(
                         label: l10n.undoButton,
@@ -808,261 +830,282 @@ class _AccountsScreenState extends State<AccountsScreen> {
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
-                child: CustomScrollView(
-                  controller: _scrollController,
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: BlocBuilder<AccountsBloc, AccountsState>(
-                        // Watches: the accounts, the active date the totals are
-                        // priced at, and the six per-account maps the summary's
-                        // balance, income and expense columns sum. See
-                        // [_summaryInputsChanged].
-                        buildWhen: _summaryInputsChanged,
-                        builder: (context, accountsState) {
-                          return BlocBuilder<
-                            CurrencyConverterBloc,
-                            CurrencyConverterState
-                          >(
-                            // Watches: the loaded converter. Every other state
-                            // draws the same empty box, so a reload's
-                            // Initial -> InProgress -> Initial churn is not
-                            // worth rebuilding the summary for.
-                            buildWhen: (previous, current) =>
-                                previous is CurrencyConverterLoadSuccess ||
-                                current is CurrencyConverterLoadSuccess,
-                            builder: (context, converterState) {
-                              if (accountsState is AccountsLoadSuccess &&
-                                  converterState
-                                      is CurrencyConverterLoadSuccess) {
-                                return TotalBalanceSummaryWidget(
-                                  accountsState: accountsState,
-                                  converterState: converterState,
-                                );
-                              }
-                              return const SizedBox.shrink();
-                            },
-                          );
-                        },
+                child: BlocRefreshIndicator<AccountsBloc, AccountsState>(
+                  onRefresh: () =>
+                      context.read<AccountsBloc>().add(LoadAccounts()),
+                  isDone: (state) =>
+                      state is AccountsLoadSuccess ||
+                      state is AccountsLoadFailure,
+                  child: CustomScrollView(
+                    controller: _scrollController,
+                    // Always scrollable, so a list of two accounts can still be
+                    // pulled: with the default physics a list shorter than the
+                    // viewport swallows the drag and the gesture does nothing.
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: BlocBuilder<AccountsBloc, AccountsState>(
+                          // Watches: the accounts, the active date the totals are
+                          // priced at, and the six per-account maps the summary's
+                          // balance, income and expense columns sum. See
+                          // [_summaryInputsChanged].
+                          buildWhen: _summaryInputsChanged,
+                          builder: (context, accountsState) {
+                            return BlocBuilder<
+                              CurrencyConverterBloc,
+                              CurrencyConverterState
+                            >(
+                              // Watches: the loaded converter. Every other state
+                              // draws the same empty box, so a reload's
+                              // Initial -> InProgress -> Initial churn is not
+                              // worth rebuilding the summary for.
+                              buildWhen: (previous, current) =>
+                                  previous is CurrencyConverterLoadSuccess ||
+                                  current is CurrencyConverterLoadSuccess,
+                              builder: (context, converterState) {
+                                if (accountsState is AccountsLoadSuccess &&
+                                    converterState
+                                        is CurrencyConverterLoadSuccess) {
+                                  return TotalBalanceSummaryWidget(
+                                    accountsState: accountsState,
+                                    converterState: converterState,
+                                  );
+                                }
+                                return const SizedBox.shrink();
+                              },
+                            );
+                          },
+                        ),
                       ),
-                    ),
-                    BlocBuilder<AccountsBloc, AccountsState>(
-                      // Watches: everything a row draws (the accounts, the
-                      // balance/income/expense maps, the asset stats, the
-                      // selection) plus the account types and transferable
-                      // count its context menu reads off the captured state.
-                      // See [_accountRowsInputsChanged].
-                      buildWhen: _accountRowsInputsChanged,
-                      builder: (context, state) {
-                        if (state is AccountsLoadInProgress) {
-                          return const SliverFillRemaining(
-                            child: Center(child: CircularProgressIndicator()),
-                          );
-                        }
+                      BlocBuilder<AccountsBloc, AccountsState>(
+                        // Watches: everything a row draws (the accounts, the
+                        // balance/income/expense maps, the asset stats, the
+                        // selection) plus the account types and transferable
+                        // count its context menu reads off the captured state.
+                        // See [_accountRowsInputsChanged].
+                        buildWhen: _accountRowsInputsChanged,
+                        builder: (context, state) {
+                          if (state is AccountsLoadInProgress) {
+                            return const SliverFillRemaining(
+                              child: Center(child: CircularProgressIndicator()),
+                            );
+                          }
 
-                        if (state is AccountsLoadSuccess) {
-                          final filteredAccounts = state.accounts;
+                          if (state is AccountsLoadSuccess) {
+                            final filteredAccounts = state.accounts;
 
-                          if (filteredAccounts.isEmpty) {
-                            // The other list screens answer an empty list with
-                            // an icon above the message; a bare line of text on
-                            // an otherwise black phone screen reads as a screen
-                            // that failed to load rather than one with nothing
-                            // in it yet.
-                            return SliverFillRemaining(
-                              child: AppStateView.empty(
-                                message: l10n.accountsEmptyState,
-                                icon: Icons.account_balance_wallet_outlined,
+                            if (filteredAccounts.isEmpty) {
+                              // The other list screens answer an empty list with
+                              // an icon above the message; a bare line of text on
+                              // an otherwise black phone screen reads as a screen
+                              // that failed to load rather than one with nothing
+                              // in it yet.
+                              return SliverFillRemaining(
+                                child: AppStateView.empty(
+                                  message: l10n.accountsEmptyState,
+                                  icon: Icons.account_balance_wallet_outlined,
+                                ),
+                              );
+                            }
+
+                            // Room for the FAB floating over the last row. This
+                            // was the one list screen that never reserved it:
+                            // transactions, categories and manage-styles all pad
+                            // their scroll view by `kFabScrollBottomInset`, so
+                            // scrolled to the end the last account card sat
+                            // underneath the add button and its `⋮` menu could
+                            // not be reached. `SliverPadding` is the sliver-side
+                            // equivalent of the `ListView.padding` the others
+                            // use — it goes on the list, not on the whole
+                            // CustomScrollView, so the empty, loading and error
+                            // states keep filling the viewport exactly.
+                            // Row position by account id, built the first time
+                            // Flutter asks — which is only when it is trying to
+                            // re-locate a keyed child it already has, so a list
+                            // that is merely rebuilt in place never pays for it.
+                            Map<String, int>? rowIndexById;
+
+                            return SliverPadding(
+                              padding: const EdgeInsets.only(
+                                bottom: kFabScrollBottomInset,
+                              ),
+                              sliver: SliverList(
+                                delegate: SliverChildBuilderDelegate(
+                                  (context, index) {
+                                    if (index >= filteredAccounts.length) {
+                                      return const Center(
+                                        key: ValueKey('accounts-loading-tail'),
+                                        child: Padding(
+                                          padding: EdgeInsets.all(16.0),
+                                          child: CircularProgressIndicator(),
+                                        ),
+                                      );
+                                    }
+
+                                    final account = filteredAccounts[index];
+
+                                    final balance = state.isHistorical
+                                        ? (state.historicalBalances[account
+                                                  .id] ??
+                                              account.balance)
+                                        : account.balance;
+
+                                    final isSelected = state.selectedAccountIds
+                                        .contains(account.id);
+
+                                    final bloc = context.read<AccountsBloc>();
+
+                                    return AccountListItem(
+                                      key: ValueKey(account.id ?? 'row-$index'),
+                                      // The copy exists only to carry a
+                                      // historical balance. It used to be made
+                                      // unconditionally, so every visible row
+                                      // allocated a fresh Account on every
+                                      // rebuild to hold the balance it already
+                                      // had — which is every rebuild outside a
+                                      // historical date.
+                                      account: balance == account.balance
+                                          ? account
+                                          : account.copyWith(balance: balance),
+                                      assetStats: state.assetStats[account.id],
+                                      isSelected: isSelected,
+                                      realBalance:
+                                          state.realBalances[account.id],
+                                      inflationLoss:
+                                          state.inflationLosses[account.id],
+                                      income: state.accountIncomes[account.id],
+                                      expense:
+                                          state.accountExpenses[account.id],
+                                      realIncome:
+                                          state.accountRealIncomes[account.id],
+                                      realExpense:
+                                          state.accountRealExpenses[account.id],
+                                      prevBalance: state
+                                          .previousPeriodBalances[account.id],
+                                      prevIncome: state
+                                          .previousAccountIncomes[account.id],
+                                      prevExpense: state
+                                          .previousAccountExpenses[account.id],
+                                      prevRealBalance:
+                                          state
+                                              .previousPeriodRealBalances[account
+                                              .id],
+                                      prevRealIncome:
+                                          state
+                                              .previousAccountRealIncomes[account
+                                              .id],
+                                      prevRealExpense:
+                                          state
+                                              .previousAccountRealExpenses[account
+                                              .id],
+                                      onTap: () {
+                                        if (state.isSelectionModeActive) {
+                                          bloc.add(
+                                            ToggleAccountSelection(account.id!),
+                                          );
+                                        } else {
+                                          // The rows the balance is made of.
+                                          // Editing the account itself is what
+                                          // the menu's Edit is for.
+                                          _openAccountTransactions(
+                                            context,
+                                            account,
+                                          );
+                                        }
+                                      },
+                                      onLongPress: () {
+                                        if (!state.isSelectionModeActive) {
+                                          bloc.add(
+                                            const ToggleSelectionMode(true),
+                                          );
+                                        }
+                                        bloc.add(
+                                          ToggleAccountSelection(account.id!),
+                                        );
+                                      },
+                                      onSecondaryTapUp: (details) {
+                                        _showContextMenu(
+                                          context,
+                                          details.globalPosition,
+                                          account,
+                                          state,
+                                        );
+                                      },
+                                      onMenuPressed: (details) {
+                                        _showContextMenu(
+                                          context,
+                                          details.globalPosition,
+                                          account,
+                                          state,
+                                        );
+                                      },
+                                    );
+                                  },
+                                  // Without keys Flutter matches children by
+                                  // index alone, so deleting or re-sorting a row
+                                  // handed every element below it a different
+                                  // account and rebuilt the lot. The id is the
+                                  // one stable thing about a row; the index
+                                  // fallback only covers unsaved accounts, which
+                                  // have no id yet.
+                                  findChildIndexCallback: (key) {
+                                    if (key is! ValueKey<String>) return null;
+                                    rowIndexById ??= {
+                                      for (
+                                        var i = 0;
+                                        i < filteredAccounts.length;
+                                        i++
+                                      )
+                                        if (filteredAccounts[i].id != null)
+                                          filteredAccounts[i].id!: i,
+                                    };
+                                    return rowIndexById![key.value];
+                                  },
+                                  childCount: state.hasReachedMax
+                                      ? filteredAccounts.length
+                                      : filteredAccounts.length + 1,
+                                ),
                               ),
                             );
                           }
 
-                          // Room for the FAB floating over the last row. This
-                          // was the one list screen that never reserved it:
-                          // transactions, categories and manage-styles all pad
-                          // their scroll view by `kFabScrollBottomInset`, so
-                          // scrolled to the end the last account card sat
-                          // underneath the add button and its `⋮` menu could
-                          // not be reached. `SliverPadding` is the sliver-side
-                          // equivalent of the `ListView.padding` the others
-                          // use — it goes on the list, not on the whole
-                          // CustomScrollView, so the empty, loading and error
-                          // states keep filling the viewport exactly.
-                          // Row position by account id, built the first time
-                          // Flutter asks — which is only when it is trying to
-                          // re-locate a keyed child it already has, so a list
-                          // that is merely rebuilt in place never pays for it.
-                          Map<String, int>? rowIndexById;
-
-                          return SliverPadding(
-                            padding: const EdgeInsets.only(
-                              bottom: kFabScrollBottomInset,
-                            ),
-                            sliver: SliverList(
-                              delegate: SliverChildBuilderDelegate(
-                                (context, index) {
-                                  if (index >= filteredAccounts.length) {
-                                    return const Center(
-                                      key: ValueKey('accounts-loading-tail'),
-                                      child: Padding(
-                                        padding: EdgeInsets.all(16.0),
-                                        child: CircularProgressIndicator(),
-                                      ),
-                                    );
-                                  }
-
-                                  final account = filteredAccounts[index];
-
-                                  final balance = state.isHistorical
-                                      ? (state.historicalBalances[account.id] ??
-                                            account.balance)
-                                      : account.balance;
-
-                                  final isSelected = state.selectedAccountIds
-                                      .contains(account.id);
-
-                                  final bloc = context.read<AccountsBloc>();
-
-                                  return AccountListItem(
-                                    key: ValueKey(account.id ?? 'row-$index'),
-                                    // The copy exists only to carry a
-                                    // historical balance. It used to be made
-                                    // unconditionally, so every visible row
-                                    // allocated a fresh Account on every
-                                    // rebuild to hold the balance it already
-                                    // had — which is every rebuild outside a
-                                    // historical date.
-                                    account: balance == account.balance
-                                        ? account
-                                        : account.copyWith(balance: balance),
-                                    assetStats: state.assetStats[account.id],
-                                    isSelected: isSelected,
-                                    realBalance: state.realBalances[account.id],
-                                    inflationLoss:
-                                        state.inflationLosses[account.id],
-                                    income: state.accountIncomes[account.id],
-                                    expense: state.accountExpenses[account.id],
-                                    realIncome:
-                                        state.accountRealIncomes[account.id],
-                                    realExpense:
-                                        state.accountRealExpenses[account.id],
-                                    prevBalance: state
-                                        .previousPeriodBalances[account.id],
-                                    prevIncome: state
-                                        .previousAccountIncomes[account.id],
-                                    prevExpense: state
-                                        .previousAccountExpenses[account.id],
-                                    prevRealBalance: state
-                                        .previousPeriodRealBalances[account.id],
-                                    prevRealIncome: state
-                                        .previousAccountRealIncomes[account.id],
-                                    prevRealExpense:
-                                        state
-                                            .previousAccountRealExpenses[account
-                                            .id],
-                                    onTap: () {
-                                      if (state.isSelectionModeActive) {
-                                        bloc.add(
-                                          ToggleAccountSelection(account.id!),
-                                        );
-                                      } else {
-                                        context.push(
-                                          AppRoutes.editAccount,
-                                          extra: account,
-                                        );
-                                      }
-                                    },
-                                    onLongPress: () {
-                                      if (!state.isSelectionModeActive) {
-                                        bloc.add(
-                                          const ToggleSelectionMode(true),
-                                        );
-                                      }
-                                      bloc.add(
-                                        ToggleAccountSelection(account.id!),
-                                      );
-                                    },
-                                    onSecondaryTapUp: (details) {
-                                      _showContextMenu(
-                                        context,
-                                        details.globalPosition,
-                                        account,
-                                        state,
-                                      );
-                                    },
-                                    onMenuPressed: (details) {
-                                      _showContextMenu(
-                                        context,
-                                        details.globalPosition,
-                                        account,
-                                        state,
-                                      );
-                                    },
-                                  );
-                                },
-                                // Without keys Flutter matches children by
-                                // index alone, so deleting or re-sorting a row
-                                // handed every element below it a different
-                                // account and rebuilt the lot. The id is the
-                                // one stable thing about a row; the index
-                                // fallback only covers unsaved accounts, which
-                                // have no id yet.
-                                findChildIndexCallback: (key) {
-                                  if (key is! ValueKey<String>) return null;
-                                  rowIndexById ??= {
-                                    for (
-                                      var i = 0;
-                                      i < filteredAccounts.length;
-                                      i++
-                                    )
-                                      if (filteredAccounts[i].id != null)
-                                        filteredAccounts[i].id!: i,
-                                  };
-                                  return rowIndexById![key.value];
-                                },
-                                childCount: state.hasReachedMax
-                                    ? filteredAccounts.length
-                                    : filteredAccounts.length + 1,
+                          if (state is AccountsLoadFailure) {
+                            return SliverFillRemaining(
+                              child: AppStateView.error(
+                                message: l10n.failedToLoadData,
+                                onRetry: () => context.read<AccountsBloc>().add(
+                                  LoadAccounts(),
+                                ),
                               ),
-                            ),
-                          );
-                        }
+                            );
+                          }
 
-                        if (state is AccountsLoadFailure) {
-                          return SliverFillRemaining(
-                            child: AppStateView.error(
-                              message: l10n.failedToLoadData,
-                              onRetry: () => context.read<AccountsBloc>().add(
-                                LoadAccounts(),
+                          return const SliverToBoxAdapter(
+                            child: SizedBox.shrink(),
+                          );
+                        },
+                      ),
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onSecondaryTapUp: (details) =>
+                              _showEmptyAreaContextMenu(
+                                context,
+                                details.globalPosition,
                               ),
-                            ),
-                          );
-                        }
-
-                        return const SliverToBoxAdapter(
-                          child: SizedBox.shrink(),
-                        );
-                      },
-                    ),
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onSecondaryTapUp: (details) =>
-                            _showEmptyAreaContextMenu(
-                              context,
-                              details.globalPosition,
-                            ),
-                        onLongPressStart: (details) =>
-                            _showEmptyAreaContextMenu(
-                              context,
-                              details.globalPosition,
-                            ),
-                        child: const SizedBox(
-                          height: kAccountsEmptyAreaTargetHeight,
+                          onLongPressStart: (details) =>
+                              _showEmptyAreaContextMenu(
+                                context,
+                                details.globalPosition,
+                              ),
+                          child: const SizedBox(
+                            height: kAccountsEmptyAreaTargetHeight,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

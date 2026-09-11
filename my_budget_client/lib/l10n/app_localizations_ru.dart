@@ -198,6 +198,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get contextMenuAddTransaction => 'Добавить транзакцию';
 
   @override
+  String get contextMenuShowTransactions => 'Показать транзакции';
+
+  @override
   String get addTransactionDescription => 'Создать новую транзакцию';
 
   @override
@@ -842,6 +845,14 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get addCustomSourceTitle => 'Добавить пользовательский источник';
+
+  @override
+  String get deleteCustomSourceTitle => 'Удалить пользовательский источник?';
+
+  @override
+  String deleteCustomSourceMessage(String name) {
+    return 'Вы уверены, что хотите удалить $name?';
+  }
 
   @override
   String get addressFormatsHelp => 'Форматы адресов:\n• 192.168.1.10 (IP)\n• localhost или api.my.com\n• http://myserver.com';
@@ -1549,6 +1560,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get deleteCategoryMessage => 'У этой категории есть связанные транзакции. Что вы хотите сделать?';
 
   @override
+  String get deleteCategoriesMessage => 'У этих категорий есть связанные транзакции. Что вы хотите сделать?';
+
+  @override
   String get deleteCategoryReassign => 'Переназначить транзакции другой категории';
 
   @override
@@ -1564,6 +1578,21 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get deleteAccountMessage => 'У этого счета могут быть связанные транзакции. Что вы хотите сделать?';
+
+  @override
+  String get deleteAccountsMessage => 'У этих счетов могут быть связанные транзакции. Что вы хотите сделать?';
+
+  @override
+  String get unsavedChangesTitle => 'Отменить изменения?';
+
+  @override
+  String get unsavedChangesMessage => 'В форме есть несохранённые изменения. Если выйти сейчас, они будут потеряны.';
+
+  @override
+  String get keepEditingButton => 'Продолжить';
+
+  @override
+  String get discardChangesButton => 'Отменить';
 
   @override
   String get deleteAccountReassign => 'Переназначить транзакции другому счету';
@@ -1775,6 +1804,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get hkActionDashboardTab3 => 'Баланс';
+
+  @override
+  String get hkActionDashboardTab4 => 'Прогноз';
 
   @override
   String get hkActionDataTab1 => 'Курсы валют';
@@ -2007,6 +2039,26 @@ class AppLocalizationsRu extends AppLocalizations {
   String get smsSelectCategoryHint => 'Выберите категорию';
 
   @override
+  String get smsDeletePresetTitle => 'Удалить пресет?';
+
+  @override
+  String smsDeletePresetMessage(String name) {
+    return 'Удалить $name вместе со всеми правилами и ключевыми словами?';
+  }
+
+  @override
+  String get smsDeleteRuleTitle => 'Удалить правило?';
+
+  @override
+  String get smsDeleteRuleMessage => 'Вы уверены, что хотите удалить это правило?';
+
+  @override
+  String get smsDeleteKeywordTitle => 'Удалить ключевое слово?';
+
+  @override
+  String get smsDeleteKeywordMessage => 'Вы уверены, что хотите удалить это ключевое слово?';
+
+  @override
   String get dshSelectDateDescription => 'Открыть календарь для выбора даты или диапазона';
 
   @override
@@ -2170,6 +2222,14 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get exchUpdatePresetMessage => 'Введите новый ID пресета для выбранных элементов:';
+
+  @override
+  String get exchDeletePresetTitle => 'Удалить пресет?';
+
+  @override
+  String exchDeletePresetMessage(int preset) {
+    return 'Удалить пресет $preset? Он будет удалён везде, где используется, а не только в этой транзакции.';
+  }
 
   @override
   String dashboardUnconvertibleCurrencies(String currencies) {
@@ -2418,4 +2478,66 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get removeFavoriteCurrencyTooltip => 'Убрать из избранного';
+
+  @override
+  String get dashboardForecastTab => 'Прогноз';
+
+  @override
+  String get dashboardForecastTooltip => 'Прогноз баланса';
+
+  @override
+  String get dashboardForecastDescription => 'Прогноз баланса по его собственному тренду';
+
+  @override
+  String get forecastModelLinear => 'Линейный';
+
+  @override
+  String get forecastModelCompound => 'Сложный процент';
+
+  @override
+  String get forecastCompoundUnavailable => 'Для сложного процента баланс не должен опускаться до нуля';
+
+  @override
+  String get forecastCompoundContributions => 'Сложный процент считается для баланса, который зарабатывает сам; этот растёт за счёт пополнений';
+
+  @override
+  String get forecastNotEnoughHistory => 'Недостаточно истории для построения тренда';
+
+  @override
+  String get forecastNotEnoughHistoryHint => 'Появится, когда накопится несколько месяцев операций.';
+
+  @override
+  String get forecastHorizon1Year => 'Через 1 год';
+
+  @override
+  String get forecastHorizon5Years => 'Через 5 лет';
+
+  @override
+  String get forecastHorizon10Years => 'Через 10 лет';
+
+  @override
+  String get forecastPerMonthLabel => 'В месяц';
+
+  @override
+  String get forecastFitLabel => 'Точность';
+
+  @override
+  String get forecastHistoryLabel => 'История';
+
+  @override
+  String forecastHistoryMonths(Object months) {
+    return '$months мес.';
+  }
+
+  @override
+  String get forecastWeakFit => 'Баланс меняется слишком неровно, чтобы тренд что-то значил. Читайте цифры выше как диапазон, а не как число.';
+
+  @override
+  String get forecastLegendHistory => 'История';
+
+  @override
+  String get forecastLegendTrend => 'Тренд';
+
+  @override
+  String get forecastLegendRange => 'Диапазон';
 }

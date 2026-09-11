@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:my_budget_client/core/utils/date_display.dart';
+import 'package:my_budget_client/core/utils/dialog_utils.dart';
 import 'package:my_budget_client/core/extensions/context_extensions.dart';
 import 'package:my_budget_client/data/api/external_data.dart';
 import 'package:my_budget_client/domain/entities/api_setting.dart';
@@ -118,6 +120,12 @@ class _ApiSettingsScreenState extends State<ApiSettingsScreen> {
                     if (state is ApiSettingsFailure) {
                       return AppStateView.error(
                         message: context.l10n.failedToLoadData,
+                        // A failed load left the screen with nothing to do
+                        // about it: the settings could only be reloaded by
+                        // leaving the screen and coming back.
+                        onRetry: () => context.read<ApiSettingsBloc>().add(
+                          const LoadApiSettings(),
+                        ),
                       );
                     }
 
@@ -431,6 +439,8 @@ class _ApiSettingsScreenState extends State<ApiSettingsScreen> {
               border: const OutlineInputBorder(),
               isDense: true,
             ),
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             onChanged: (v) =>
                 context.read<ApiSettingsBloc>().add(SaveSteamId(v)),
           ),
@@ -596,6 +606,8 @@ class _ApiSettingsScreenState extends State<ApiSettingsScreen> {
                     labelText: context.l10n.steamIdLabel,
                     border: const OutlineInputBorder(),
                   ),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   onChanged: (v) =>
                       context.read<ApiSettingsBloc>().add(SaveSteamId(v)),
                 ),
@@ -838,14 +850,46 @@ class _ApiSettingsScreenState extends State<ApiSettingsScreen> {
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.delete, color: Colors.redAccent),
-                  tooltip: context.l10n.deleteButton,
-                  onPressed: () => context.read<ApiSettingsBloc>().add(
-                    DeleteCustomDataSource(source.id),
+                  icon: Icon(
+                    Icons.delete,
+                    color: Theme.of(context).colorScheme.error,
                   ),
+                  tooltip: context.l10n.deleteButton,
+                  onPressed: () => _confirmDeleteSource(context, source),
                 ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmDeleteSource(
+    BuildContext context,
+    CustomDataSourceDomain source,
+  ) {
+    DialogUtils.showAppDialog(
+      context: context,
+      child: AlertDialog(
+        title: Text(context.l10n.deleteCustomSourceTitle),
+        content: Text(context.l10n.deleteCustomSourceMessage(source.name)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.l10n.cancelButton),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              context.read<ApiSettingsBloc>().add(
+                DeleteCustomDataSource(source.id),
+              );
+            },
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: Text(context.l10n.deleteButton),
           ),
         ],
       ),

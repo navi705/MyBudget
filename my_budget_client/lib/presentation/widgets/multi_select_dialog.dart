@@ -77,32 +77,46 @@ class _MultiSelectDialogState<T, K> extends State<MultiSelectDialog<T, K>> {
             // Letting AlertDialog's own Flexible bound us keeps the list inside
             // whatever height is actually left above the keyboard.
             Flexible(
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: filteredItems.length,
-                itemBuilder: (context, index) {
-                  final item = filteredItems[index];
-                  final itemId = widget.idGetter(item);
-                  final isSelected = _selectedIds.contains(itemId);
-                  return CheckboxListTile(
-                    value: isSelected,
-                    title: widget.itemBuilder(item),
-                    controlAffinity: ListTileControlAffinity.leading,
-                    onChanged: (bool? value) {
-                      setState(() {
-                        if (value == true) {
-                          if (widget.isSingleSelect) {
-                            _selectedIds.clear();
-                          }
-                          _selectedIds.add(itemId);
-                        } else {
-                          _selectedIds.remove(itemId);
-                        }
-                      });
-                    },
-                  );
-                },
-              ),
+              child: filteredItems.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Text(
+                          widget.items.isEmpty
+                              ? context.l10n.selectDialogEmptyState
+                              : context.l10n.selectDialogNoMatches,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: Theme.of(context).hintColor),
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: filteredItems.length,
+                      itemBuilder: (context, index) {
+                        final item = filteredItems[index];
+                        final itemId = widget.idGetter(item);
+                        final isSelected = _selectedIds.contains(itemId);
+                        return CheckboxListTile(
+                          value: isSelected,
+                          title: widget.itemBuilder(item),
+                          controlAffinity: ListTileControlAffinity.leading,
+                          onChanged: (bool? value) {
+                            setState(() {
+                              if (value == true) {
+                                if (widget.isSingleSelect) {
+                                  _selectedIds.clear();
+                                }
+                                _selectedIds.add(itemId);
+                              } else {
+                                _selectedIds.remove(itemId);
+                              }
+                            });
+                          },
+                        );
+                      },
+                    ),
             ),
           ],
         ),

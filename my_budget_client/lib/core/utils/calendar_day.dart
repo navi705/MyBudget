@@ -20,6 +20,17 @@ library;
 DateTime startOfDay(DateTime date) =>
     DateTime(date.year, date.month, date.day);
 
+/// The last instant of the day [date] falls in.
+///
+/// A period is named in days but queried against instants, and a transaction
+/// carries a real time of day - it is stamped `DateTime.now()` when it is
+/// written. Bounding a period with the last day's midnight therefore puts that
+/// whole day outside its own period: rent paid on the 31st goes missing from
+/// the month, anything on Dec 31 from the year, and a single-day range matches
+/// one instant and totals nothing.
+DateTime endOfDay(DateTime date) =>
+    DateTime(date.year, date.month, date.day, 23, 59, 59, 999);
+
 /// The start of the day after the one [date] falls in.
 DateTime nextDay(DateTime date) =>
     DateTime(date.year, date.month, date.day + 1);

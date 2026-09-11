@@ -385,7 +385,7 @@ class DashboardCalendar extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(
-              DateFormat.MMM().format(monthDate),
+              DateDisplay.monthAbbrev(context, monthDate),
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
                 color: isSelected ? colorScheme.onPrimaryContainer : null,

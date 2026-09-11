@@ -80,6 +80,10 @@ class _HotKeysScreenState extends State<HotKeysScreen> {
                   'id': 'dashboard_tab_3',
                   'label': context.l10n.hkActionDashboardTab3,
                 },
+                {
+                  'id': 'dashboard_tab_4',
+                  'label': context.l10n.hkActionDashboardTab4,
+                },
               ],
               context.l10n.hkCategoryDataTabs: [
                 {'id': 'data_tab_1', 'label': context.l10n.hkActionDataTab1},

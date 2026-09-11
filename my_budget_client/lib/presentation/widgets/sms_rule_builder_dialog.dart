@@ -4,6 +4,7 @@ import 'package:my_budget_client/domain/entities/sms_preset.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:my_budget_client/core/extensions/context_extensions.dart';
+import 'package:my_budget_client/core/theme/money_colors.dart';
 
 /// Dialog for building SMS parsing rules
 class SmsRuleBuilderDialog extends StatefulWidget {
@@ -84,12 +85,22 @@ class _SmsRuleBuilderDialogState extends State<SmsRuleBuilderDialog> {
                 ButtonSegment(
                   value: TransactionType.expense,
                   label: Text(l10n.expenseLabel),
-                  icon: const Icon(Icons.arrow_upward, color: Colors.red),
+                  icon: Icon(
+                    Icons.arrow_upward,
+                    color: MoneyColors.of(context).forDirection(
+                      isIncome: false,
+                    ),
+                  ),
                 ),
                 ButtonSegment(
                   value: TransactionType.income,
                   label: Text(l10n.incomeLabel),
-                  icon: const Icon(Icons.arrow_downward, color: Colors.green),
+                  icon: Icon(
+                    Icons.arrow_downward,
+                    color: MoneyColors.of(context).forDirection(
+                      isIncome: true,
+                    ),
+                  ),
                 ),
               ],
               selected: {_type},

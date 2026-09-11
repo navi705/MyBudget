@@ -34,6 +34,54 @@ void main() {
     });
   });
 
+  /// The other end of the same grid.
+  ///
+  /// A period is named in days but queried against instants, and every
+  /// transaction carries a real time of day. A range closed on the last day's
+  /// midnight puts that whole day outside its own period, which is how a
+  /// purchase on the 31st went missing from October's totals.
+  group('endOfDay closes the day it names', () {
+    test('lands on the last millisecond', () {
+      expect(
+        endOfDay(DateTime(2025, 10, 31)),
+        DateTime(2025, 10, 31, 23, 59, 59, 999),
+      );
+    });
+
+    test('ignores the time it was handed', () {
+      expect(
+        endOfDay(DateTime(2025, 10, 31, 7, 3, 1, 5)),
+        DateTime(2025, 10, 31, 23, 59, 59, 999),
+      );
+    });
+
+    test('holds every instant of its own day', () {
+      final end = endOfDay(DateTime(2025, 10, 31));
+      // The instant a transaction written just before midnight carries. It is
+      // inside the day by any reading; a bound of midnight excludes it.
+      expect(DateTime(2025, 10, 31, 23, 59, 59).isAfter(end), isFalse);
+      expect(DateTime(2025, 10, 31, 12).isAfter(end), isFalse);
+      expect(startOfDay(DateTime(2025, 10, 31)).isAfter(end), isFalse);
+    });
+
+    test('stops before the next day begins', () {
+      expect(
+        endOfDay(DateTime(2025, 10, 31)).isBefore(DateTime(2025, 11, 1)),
+        isTrue,
+      );
+    });
+
+    test('makes a single-day range hold that day', () {
+      // A range of one day - what the dashboard's day step builds - matched a
+      // single instant while both ends were midnight.
+      final from = startOfDay(DateTime(2025, 10, 31));
+      final to = endOfDay(DateTime(2025, 10, 31));
+      final stamped = DateTime(2025, 10, 31, 18, 20);
+
+      expect(stamped.isBefore(from) || stamped.isAfter(to), isFalse);
+    });
+  });
+
   group('a step crosses a boundary', () {
     test('into the next month', () {
       expect(nextDay(DateTime(2025, 1, 31)), DateTime(2025, 2, 1));

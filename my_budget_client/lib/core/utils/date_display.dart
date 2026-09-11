@@ -51,6 +51,15 @@ class DateDisplay {
   static String listHeader(BuildContext context, DateTime date) =>
       DateFormat.yMMMEd(localeOf(context)).format(date);
 
+  /// Date with the month spelled out in full, for headers and detail rows
+  /// with room for it. `22 August 2026` in en, `22 августа 2026 г.` in ru.
+  static String long(BuildContext context, DateTime date) =>
+      DateFormat.yMMMMd(localeOf(context)).format(date);
+
+  /// Abbreviated month on its own, for the month cells of a year grid.
+  static String monthAbbrev(BuildContext context, DateTime date) =>
+      DateFormat.MMM(localeOf(context)).format(date);
+
   /// Month and year, for period pickers and calendar headers.
   static String monthYear(BuildContext context, DateTime date) =>
       DateFormat.yMMMM(localeOf(context)).format(date);

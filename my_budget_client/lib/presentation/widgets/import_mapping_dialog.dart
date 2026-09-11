@@ -83,19 +83,35 @@ class _ImportMappingDialogState<T> extends State<ImportMappingDialog<T>> {
             ),
             const SizedBox(height: 16),
             Flexible(
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: _filteredItems.length,
-                itemBuilder: (context, index) {
-                  final item = _filteredItems[index];
-                  return ListTile(
-                    title: widget.itemBuilder(item),
-                    onTap: () {
-                      Navigator.of(context).pop(widget.itemIdProvider(item));
-                    },
-                  );
-                },
-              ),
+              child: _filteredItems.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Text(
+                          widget.items.isEmpty
+                              ? context.l10n.selectDialogEmptyState
+                              : context.l10n.selectDialogNoMatches,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: Theme.of(context).hintColor),
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: _filteredItems.length,
+                      itemBuilder: (context, index) {
+                        final item = _filteredItems[index];
+                        return ListTile(
+                          title: widget.itemBuilder(item),
+                          onTap: () {
+                            Navigator.of(
+                              context,
+                            ).pop(widget.itemIdProvider(item));
+                          },
+                        );
+                      },
+                    ),
             ),
           ],
         ),

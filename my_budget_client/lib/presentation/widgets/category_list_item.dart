@@ -112,6 +112,8 @@ class CategoryListItem extends StatelessWidget {
               category.name == AppConstants.systemTransferCategoryName
                   ? context.l10n.transferLabel
                   : category.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
             subtitle: Text(

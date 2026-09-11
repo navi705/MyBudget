@@ -267,7 +267,8 @@ class _CalendarStepPickerState extends State<CalendarStepPicker> {
             ),
             Container(
               width: 1,
-              height: 40,
+              // Matches the buttons either side of it, which grew to 48dp.
+              height: 48,
               color: Theme.of(context).dividerColor,
             ),
             _buildTabButton(
@@ -302,13 +303,15 @@ class _CalendarStepPickerState extends State<CalendarStepPicker> {
             _buildStepButton(context.l10n.dateStepDay, DateStep.day),
             Container(
               width: 1,
-              height: 40,
+              // Matches the buttons either side of it, which grew to 48dp.
+              height: 48,
               color: Theme.of(context).dividerColor,
             ),
             _buildStepButton(context.l10n.dateStepMonth, DateStep.month),
             Container(
               width: 1,
-              height: 40,
+              // Matches the buttons either side of it, which grew to 48dp.
+              height: 48,
               color: Theme.of(context).dividerColor,
             ),
             _buildStepButton(context.l10n.dateStepYear, DateStep.year),
@@ -339,7 +342,10 @@ class _CalendarStepPickerState extends State<CalendarStepPicker> {
     return InkWell(
       onTap: onTap,
       child: Container(
-        height: 40,
+        // 48dp is the smallest a finger reliably hits: a touch lands over a
+        // ~9mm pad whose centre the system only estimates, so a 40dp row of
+        // four buttons put every miss on a neighbouring step.
+        height: 48,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         alignment: Alignment.center,
         decoration: BoxDecoration(
@@ -410,7 +416,7 @@ class _CalendarStepPickerState extends State<CalendarStepPicker> {
                 border: Border.all(
                   color: year == DateTime.now().year
                       ? primaryColor
-                      : Colors.grey.withAlpha(50),
+                      : Theme.of(context).dividerColor,
                 ),
               ),
               alignment: Alignment.center,
@@ -526,7 +532,7 @@ class _CalendarStepPickerState extends State<CalendarStepPicker> {
                       border: Border.all(
                         color: isSelected
                             ? primaryColor
-                            : Colors.grey.withAlpha(128),
+                            : Theme.of(context).dividerColor,
                       ),
                     ),
                     alignment: Alignment.center,

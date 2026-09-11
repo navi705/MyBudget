@@ -264,10 +264,15 @@ class SettingsScreen extends StatelessWidget {
                   // --- System / danger zone ----------------------------------
                   _SectionHeader(l10n.resetDataLabel, isDanger: true),
                   ListTile(
-                    leading: const Icon(Icons.restore_page, color: Colors.red),
+                    leading: Icon(
+                      Icons.restore_page,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                     title: Text(
                       l10n.resetDataLabel,
-                      style: const TextStyle(color: Colors.red),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
                     subtitle: Text(l10n.resetDataSubtitle),
                     onTap: () => _confirmResetData(context),
@@ -363,13 +368,23 @@ class SettingsScreen extends StatelessWidget {
       final service = GetIt.I<DataImportService>();
       // We pass a localized title if available, otherwise default string
       final title = context.l10n.filePickerChooserTitle;
-      await service.importExchangeRates(title: title);
+      final success = await service.importExchangeRates(title: title);
 
       if (context.mounted) {
         final l10n = context.l10n;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.importSuccessMessage)));
+        // Same shape as _exportData: a `false` result means the picker was
+        // cancelled, and that is not the same thing as success.
+        if (success) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(l10n.importSuccessMessage)));
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(l10n.importFailedMessage(l10n.cancelButton)),
+            ),
+          );
+        }
       }
     } catch (e) {
       if (context.mounted) {
@@ -533,7 +548,7 @@ class _SectionHeader extends StatelessWidget {
       child: Text(
         title,
         style: theme.textTheme.labelLarge?.copyWith(
-          color: isDanger ? Colors.red : theme.colorScheme.primary,
+          color: isDanger ? theme.colorScheme.error : theme.colorScheme.primary,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -680,7 +695,9 @@ class _ResetDataDialogState extends State<_ResetDataDialog> {
         ),
         // Secondary, and inert until the word is typed.
         TextButton(
-          style: TextButton.styleFrom(foregroundColor: Colors.red),
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(context).colorScheme.error,
+          ),
           onPressed: armed ? widget.onConfirmed : null,
           child: Text(l10n.resetEverythingButton),
         ),

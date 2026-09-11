@@ -32,6 +32,13 @@ import 'package:rxdart/rxdart.dart';
 part 'dashboard_event.dart';
 part 'dashboard_state.dart';
 
+/// The tab the balance forecast is drawn on.
+///
+/// Named because two files have to agree on it and neither owns it: the screen
+/// puts the tab at this index, and the bloc only pays for the forecast's
+/// history query while it is the tab on screen.
+const int dashboardForecastTabIndex = 3;
+
 class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
   final AccountRepository _accountRepository;
   final TransactionRepository _transactionRepository;
@@ -104,6 +111,18 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
   _DashboardComputeParams? _lastComputeParams;
   _DashboardComputeResults? _lastComputeResults;
 
+  // The forecast's history: one grouped scan of every transaction ever
+  // recorded, which is why it is not fetched with the rest. It is asked for
+  // only while the forecast tab is on screen, and the answer is kept until
+  // something it was computed from moves — the transaction list arriving as a
+  // new object (drift hands out a new list on every write) or the currency it
+  // was priced in changing. Off the tab the last answer is carried into the
+  // state unchanged, so coming back to it shows a chart rather than a blank.
+  Map<DateTime, double>? _cachedMonthlyFlows;
+  String? _cachedMonthlyFlowsCurrency;
+  List<Transaction>? _cachedMonthlyFlowsSource;
+  int? _cachedMonthlyFlowsDataVersion;
+
   DashboardBloc({
     required AccountRepository accountRepository,
     required TransactionRepository transactionRepository,
@@ -155,6 +174,10 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     _cachedDates = {};
     _lastComputeParams = null;
     _lastComputeResults = null;
+    _cachedMonthlyFlows = null;
+    _cachedMonthlyFlowsCurrency = null;
+    _cachedMonthlyFlowsSource = null;
+    _cachedMonthlyFlowsDataVersion = null;
 
     // OPTIMIZATION: Load styles and categories once at init.
     // They change rarely — subscribing them to combineLatest caused unnecessary
@@ -312,7 +335,12 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
           final categoryTotals = await _transactionRepository
               .getTransactionTotalsGrouped(
                 dateFrom: params.dateRangeStart,
-                dateTo: params.dateRangeEnd,
+                // The range is named in days and `dateRangeEnd` is the last of
+                // them at midnight, so a plain `date <= end` threw the whole
+                // last day away - a purchase on the 31st was missing from
+                // October's pie chart and from its totals, and in the year
+                // view so was everything on Dec 31. See [endOfDay].
+                dateTo: endOfDay(params.dateRangeEnd),
               );
 
           final settingsMap = _cachedSettings!;
@@ -566,6 +594,36 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
             computeResults.unconvertibleCurrencies,
           );
 
+          // What is held right now, priced in the currency on screen. Read off
+          // the stored account balances rather than off the walk-back: those
+          // are the figures the accounts screen shows, and a forecast that
+          // starts somewhere other than the balance the user can see is an
+          // argument about the present dressed up as one about the future.
+          //
+          // The walk-back's own series cannot stand in for it — it only covers
+          // the selected period, and there is no reason today has to be inside
+          // that.
+          var currentNetWorth = 0.0;
+          for (final account in accounts) {
+            final converted = _cachedConverter!.tryConvert(
+              amount: account.balance,
+              from: account.currencyCode,
+              to: targetCurrency,
+              date: now,
+            );
+            if (converted == null) {
+              unconvertibleCurrencies.add(account.currencyCode);
+              continue;
+            }
+            currentNetWorth += converted;
+          }
+
+          final monthlyNetFlows = await _monthlyNetFlowsFor(
+            params: params,
+            targetCurrency: targetCurrency,
+            transactions: transactions,
+          );
+
           return DashboardLoadSuccess(
             accounts: accounts,
             transactions: transactions,
@@ -590,6 +648,8 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
             availableCurrencies: availableCurrencies,
             currencyDesignations: currencyDesignations,
             unconvertibleCurrencies: unconvertibleCurrencies,
+            monthlyNetFlows: monthlyNetFlows,
+            currentNetWorth: currentNetWorth,
           );
         });
 
@@ -687,6 +747,45 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
   DateTime _dayOf(DateTime date) {
     final key = (date.year * 100 + date.month) * 100 + date.day;
     return _dayCache[key] ??= DateTime(date.year, date.month, date.day);
+  }
+
+  /// The forecast tab's history, fetched only when that tab is asking for it.
+  ///
+  /// Returns the cached answer whenever the currency, the transaction list and
+  /// the data version behind it are all unchanged, and the cached answer
+  /// unconditionally when the user is on another tab: the query walks every
+  /// transaction in the database, and three of the four dashboard tabs have no
+  /// use for the result.
+  Future<Map<DateTime, double>> _monthlyNetFlowsFor({
+    required _DashboardParams params,
+    required String targetCurrency,
+    required List<Transaction> transactions,
+  }) async {
+    final cached = _cachedMonthlyFlows;
+    if (params.activeTabIndex != dashboardForecastTabIndex) {
+      return cached ?? const {};
+    }
+    if (cached != null &&
+        _cachedMonthlyFlowsCurrency == targetCurrency &&
+        _cachedMonthlyFlowsDataVersion == params.dataVersion &&
+        identical(_cachedMonthlyFlowsSource, transactions)) {
+      return cached;
+    }
+
+    PerformanceLogger().start('Dashboard: monthly net flows');
+    // No date bounds: the whole history is the point. How much of it the
+    // trend is actually fitted through is the forecast's decision, not this
+    // query's, and a bound here would silently cap it.
+    final flows = await _transactionRepository.getMonthlyNetFlowsInMainCurrency(
+      mainCurrencyCode: targetCurrency,
+    );
+    await PerformanceLogger().stop('Dashboard: monthly net flows');
+
+    _cachedMonthlyFlows = flows;
+    _cachedMonthlyFlowsCurrency = targetCurrency;
+    _cachedMonthlyFlowsDataVersion = params.dataVersion;
+    _cachedMonthlyFlowsSource = transactions;
+    return flows;
   }
 
   void _bumpDataVersion() {

@@ -224,54 +224,75 @@ class TransactionsScreen extends StatelessWidget {
                   ),
                   child: const FilterDate(),
                 ),
-          body: BlocListener<TransactionsBloc, TransactionsState>(
-            listenWhen: (previous, current) {
-              final changed =
-                  previous.recentlyDeletedTransactions !=
-                  current.recentlyDeletedTransactions;
-              final isNowNotEmpty =
-                  current.recentlyDeletedTransactions != null &&
-                  current.recentlyDeletedTransactions!.isNotEmpty;
-              return changed && isNowNotEmpty;
-            },
-            listener: (context, state) {
-              final txs = state.recentlyDeletedTransactions!;
-              final name = txs.length == 1
-                  ? (txs.first.description.isNotEmpty
-                        ? txs.first.description
-                        : 'Transaction')
-                  : l10n.selectedCountLabel(txs.length.toString());
-
-              final scaffoldMessenger = ScaffoldMessenger.of(context);
-              scaffoldMessenger.removeCurrentSnackBar();
-
-              scaffoldMessenger
-                  .showSnackBar(
-                    SnackBar(
-                      showCloseIcon: true,
-                      closeIconColor: Colors.white,
-                      duration: const Duration(seconds: 4),
-                      content: Text(l10n.itemDeletedMessage(name)),
-                      action: SnackBarAction(
-                        label: l10n.undoButton,
-                        onPressed: () {
-                          context.read<TransactionsBloc>().add(
-                            const UndoDeleteTransactions(),
-                          );
-                        },
+          body: MultiBlocListener(
+            listeners: [
+              BlocListener<TransactionsBloc, TransactionsState>(
+                listenWhen: (previous, current) =>
+                    previous.error != current.error && current.error != null,
+                listener: (context, state) {
+                  // A write that failed leaves the list where it is. The
+                  // status was flipped to failure instead, which replaced
+                  // every transaction the user still has with a full-screen
+                  // "could not load" - a worse account of a delete that did
+                  // not go through than one line of text is.
+                  ScaffoldMessenger.of(context)
+                    ..removeCurrentSnackBar()
+                    ..showSnackBar(
+                      SnackBar(
+                        content: Text(l10n.importErrorLabel(state.error!)),
                       ),
-                    ),
-                  )
-                  .closed
-                  .then((reason) {
-                    if (context.mounted &&
-                        reason != SnackBarClosedReason.action) {
-                      context.read<TransactionsBloc>().add(
-                        const ClearRecentlyDeletedTransactions(),
-                      );
-                    }
-                  });
-            },
+                    );
+                },
+              ),
+              BlocListener<TransactionsBloc, TransactionsState>(
+                listenWhen: (previous, current) {
+                  final changed =
+                      previous.recentlyDeletedTransactions !=
+                      current.recentlyDeletedTransactions;
+                  final isNowNotEmpty =
+                      current.recentlyDeletedTransactions != null &&
+                      current.recentlyDeletedTransactions!.isNotEmpty;
+                  return changed && isNowNotEmpty;
+                },
+                listener: (context, state) {
+                  final txs = state.recentlyDeletedTransactions!;
+                  final name = txs.length == 1
+                      ? (txs.first.hasDescription
+                            ? txs.first.description
+                            : l10n.transactionModeLabel)
+                      : l10n.selectedCountLabel(txs.length.toString());
+
+                  final scaffoldMessenger = ScaffoldMessenger.of(context);
+                  scaffoldMessenger.removeCurrentSnackBar();
+
+                  scaffoldMessenger
+                      .showSnackBar(
+                        SnackBar(
+                          showCloseIcon: true,
+                          duration: const Duration(seconds: 4),
+                          content: Text(l10n.itemDeletedMessage(name)),
+                          action: SnackBarAction(
+                            label: l10n.undoButton,
+                            onPressed: () {
+                              context.read<TransactionsBloc>().add(
+                                const UndoDeleteTransactions(),
+                              );
+                            },
+                          ),
+                        ),
+                      )
+                      .closed
+                      .then((reason) {
+                        if (context.mounted &&
+                            reason != SnackBarClosedReason.action) {
+                          context.read<TransactionsBloc>().add(
+                            const ClearRecentlyDeletedTransactions(),
+                          );
+                        }
+                      });
+                },
+              ),
+            ],
             // Two things at once. The cap is the same measure and the same
             // Center/ConstrainedBox pattern settings_screen.dart uses: without
             // it a 1440px window stretched every transaction card to 1408px

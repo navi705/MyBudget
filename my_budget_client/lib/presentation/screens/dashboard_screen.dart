@@ -14,6 +14,8 @@ import 'package:my_budget_client/presentation/widgets/dashboard/day_balance_deta
 import 'package:my_budget_client/presentation/widgets/dashboard/period_summary_widget.dart';
 import 'package:my_budget_client/presentation/widgets/dashboard/dashboard_header.dart';
 import 'package:my_budget_client/presentation/widgets/dashboard/analytics_chart_selector.dart'; // Contains BalanceReportWidget
+import 'package:my_budget_client/presentation/widgets/dashboard/balance_forecast_widget.dart';
+import 'package:my_budget_client/presentation/widgets/generic/bloc_refresh_indicator.dart';
 import 'package:my_budget_client/presentation/widgets/screen_shortcuts.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -58,6 +60,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   context.read<DashboardBloc>().add(const ChangeTab(1)),
               'dashboard_tab_3': () =>
                   context.read<DashboardBloc>().add(const ChangeTab(2)),
+              'dashboard_tab_4': () => context.read<DashboardBloc>().add(
+                const ChangeTab(dashboardForecastTabIndex),
+              ),
               'prev_period': () => _navigatePeriod(context, state, -1),
               'next_period': () => _navigatePeriod(context, state, 1),
 
@@ -94,7 +99,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   children: [
                     _buildTabBar(context, state),
                     _buildUnconvertibleNotice(context, state),
-                    Expanded(child: _buildBody(state)),
+                    Expanded(
+                      // Scoped to the body only, below the tab bar and the
+                      // notice: a RefreshIndicator draws its spinner at the
+                      // top of whatever box it fills, and putting it around
+                      // those too would sit the spinner over the tab bar
+                      // instead of over the content the pull actually reloads.
+                      child:
+                          BlocRefreshIndicator<DashboardBloc, DashboardState>(
+                            // Past the header, which does not scroll and sits
+                            // inside the indicator: at the default the spinner
+                            // covers the month/year switch mid-pull.
+                            displacement: 120,
+                            onRefresh: () => context.read<DashboardBloc>().add(
+                              LoadDashboard(),
+                            ),
+                            isDone: (state) =>
+                                state is DashboardLoadSuccess ||
+                                state is DashboardLoadFailure,
+                            child: _buildBody(state),
+                          ),
+                    ),
                   ],
                 ),
               ),
@@ -189,10 +214,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
         return _buildCategoryView(state);
       case 2:
         return _buildBalanceView(state);
+      case dashboardForecastTabIndex:
+        return _buildForecastView(state);
       default:
         // Fallback for any deprecated index
         return _buildCalendarView(state);
     }
+  }
+
+  Widget _buildForecastView(DashboardLoadSuccess state) {
+    return BalanceForecastWidget(
+      currentNetWorth: state.currentNetWorth,
+      monthlyNetFlows: state.monthlyNetFlows,
+      currencyCode: state.selectedCurrency,
+    );
   }
 
   Widget _buildCalendarView(DashboardLoadSuccess state) {
@@ -275,6 +310,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
         // the calendar instead, which is what the width was there for.
         if (constraints.maxWidth >= kDashboardTwoColumnBreakpoint) {
           return SingleChildScrollView(
+            // Always scrollable, so the pull-to-refresh wrapped around this
+            // tab still gets a gesture: with the default physics a pane that
+            // fits the viewport reports no scroll notifications at all, and
+            // the pull would simply do nothing.
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16),
             child: Center(
               child: ConstrainedBox(
@@ -298,6 +338,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
         }
 
         return SingleChildScrollView(
+          // Always scrollable, so the pull-to-refresh wrapped around this tab
+          // still gets a gesture: with the default physics a pane that fits
+          // the viewport reports no scroll notifications at all, and the pull
+          // would simply do nothing.
+          physics: const AlwaysScrollableScrollPhysics(),
           child: Column(
             children: [
               calendar,
@@ -319,6 +364,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _buildCategoryView(DashboardLoadSuccess state) {
     return SingleChildScrollView(
+      // Always scrollable, so the pull-to-refresh wrapped around this tab
+      // still gets a gesture: with the default physics a pane that fits the
+      // viewport reports no scroll notifications at all, and the pull would
+      // simply do nothing.
+      physics: const AlwaysScrollableScrollPhysics(),
       // One padding at every size: the tab bar sits above this pane whatever
       // the width, so there is no longer a wide layout that supplies its own
       // gap and a narrow one that does not.
@@ -488,6 +538,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
           tooltip: context.l10n.dashboardBalanceTooltip,
           hotkeyId: 'dashboard_tab_3',
           tooltipDescription: context.l10n.dashboardBalanceDescription,
+        ),
+        NavigationTabBarItem(
+          icon: Icons.query_stats,
+          label: context.l10n.dashboardForecastTab,
+          tooltip: context.l10n.dashboardForecastTooltip,
+          hotkeyId: 'dashboard_tab_4',
+          tooltipDescription: context.l10n.dashboardForecastDescription,
         ),
       ],
     );

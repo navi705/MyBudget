@@ -7,12 +7,18 @@ import 'package:my_budget_client/presentation/blocs/accounts/accounts_bloc.dart'
 enum DeleteAccountOption { reassign, delete }
 
 class DeleteAccountDialog extends StatefulWidget {
-  final Account accountToDelete;
+  /// The accounts about to be removed: one row, or a whole selection.
+  ///
+  /// Deleting a selection used to get a bare "all associated transactions will
+  /// be deleted" confirmation with no way to keep them, while deleting one
+  /// account was offered somewhere to move them to. It is the same question
+  /// either way, so it is now the same dialog.
+  final List<Account> accountsToDelete;
   final List<Account> allAccounts;
 
   const DeleteAccountDialog({
     super.key,
-    required this.accountToDelete,
+    required this.accountsToDelete,
     required this.allAccounts,
   });
 
@@ -24,13 +30,18 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
   DeleteAccountOption _selectedOption = DeleteAccountOption.reassign;
   String? _newAccountId;
 
+  /// Everything the transactions could be moved to: an account being deleted
+  /// in the same breath is not a home for them.
+  List<Account> get _availableAccounts {
+    final doomed = widget.accountsToDelete.map((a) => a.id).toSet();
+    return widget.allAccounts.where((a) => !doomed.contains(a.id)).toList();
+  }
+
   @override
   void initState() {
     super.initState();
     // Default to first available account if any
-    final available = widget.allAccounts
-        .where((a) => a.id != widget.accountToDelete.id)
-        .toList();
+    final available = _availableAccounts;
     if (available.isNotEmpty) {
       _newAccountId = available.first.id;
     } else {
@@ -39,20 +50,55 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
     }
   }
 
+  void _confirm() {
+    if (_selectedOption == DeleteAccountOption.reassign &&
+        _newAccountId == null) {
+      return;
+    }
+    final bloc = context.read<AccountsBloc>();
+    final reassign = _selectedOption == DeleteAccountOption.reassign;
+
+    // One account keeps the single-account events: they are what carries the
+    // account itself into the Undo payload the snack bar reads.
+    if (widget.accountsToDelete.length == 1) {
+      final id = widget.accountsToDelete.single.id!;
+      bloc.add(
+        reassign
+            ? DeleteAccountAndReassign(id, _newAccountId!)
+            : DeleteAccountWithTransactions(id),
+      );
+    } else {
+      bloc.add(
+        DeleteMultipleAccounts(
+          widget.accountsToDelete.map((a) => a.id!).toList(),
+          newAccountId: reassign ? _newAccountId : null,
+        ),
+      );
+    }
+    Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final availableAccounts = widget.allAccounts
-        .where((a) => a.id != widget.accountToDelete.id)
-        .toList();
+    final availableAccounts = _availableAccounts;
+    final isSingle = widget.accountsToDelete.length == 1;
 
     return AlertDialog(
-      title: Text(l10n.deleteAccountConfirmTitle(widget.accountToDelete.name)),
+      title: Text(
+        isSingle
+            ? l10n.deleteAccountConfirmTitle(
+                widget.accountsToDelete.single.name,
+              )
+            : l10n.deleteAccountsConfirmTitle(widget.accountsToDelete.length),
+      ),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(l10n.deleteAccountMessage),
+            Text(
+              isSingle ? l10n.deleteAccountMessage : l10n.deleteAccountsMessage,
+            ),
             const SizedBox(height: 16),
             RadioGroup<DeleteAccountOption>(
               groupValue: _selectedOption,
@@ -109,26 +155,7 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
           child: Text(l10n.cancelButton),
         ),
         FilledButton.tonal(
-          onPressed: () {
-            if (_selectedOption == DeleteAccountOption.reassign &&
-                _newAccountId == null) {
-              return;
-            }
-
-            if (_selectedOption == DeleteAccountOption.reassign) {
-              context.read<AccountsBloc>().add(
-                DeleteAccountAndReassign(
-                  widget.accountToDelete.id!,
-                  _newAccountId!,
-                ),
-              );
-            } else {
-              context.read<AccountsBloc>().add(
-                DeleteAccountWithTransactions(widget.accountToDelete.id!),
-              );
-            }
-            Navigator.of(context).pop();
-          },
+          onPressed: _confirm,
           child: Text(
             l10n.deleteButton,
             style: TextStyle(color: Theme.of(context).colorScheme.error),

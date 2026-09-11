@@ -109,7 +109,9 @@ AccountsLoadSuccess _loaded({
   totalCount: accounts.length,
   activeDate: DateTime(2025, 3, 15),
   exchangeRates: const [],
-  recentlyDeletedAccount: recentlyDeletedAccount,
+  recentlyDeletedAccounts: recentlyDeletedAccount == null
+      ? null
+      : [recentlyDeletedAccount],
 );
 
 void main() {
@@ -135,8 +137,8 @@ void main() {
       isA<AccountsState>()
           .having((s) => s.error, 'error', contains('database is locked'))
           .having(
-            (s) => s.recentlyDeletedAccount?.id,
-            'recentlyDeletedAccount',
+            (s) => s.recentlyDeletedAccounts?.single.id,
+            'recentlyDeletedAccounts',
             recentlyDeletedAccountId,
           );
 

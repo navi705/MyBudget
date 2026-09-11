@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:intl/intl.dart';
 import 'package:my_budget_client/core/extensions/context_extensions.dart';
+import 'package:my_budget_client/core/utils/date_display.dart';
 import 'package:my_budget_client/core/utils/money_formatter.dart';
 import 'package:my_budget_client/domain/entities/asset_data.dart';
 import 'package:my_budget_client/presentation/blocs/asset/asset_bloc.dart';
@@ -219,11 +220,11 @@ class AssetView extends StatelessWidget {
           },
           child: Row(
             children: [
-              const Icon(Icons.delete, color: Colors.red),
+              Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
               const SizedBox(width: 8),
               Text(
                 l10n.contextMenuDelete,
-                style: const TextStyle(color: Colors.red),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ],
           ),
@@ -255,7 +256,7 @@ class AssetView extends StatelessWidget {
             },
             child: Text(
               l10n.deleteButton,
-              style: const TextStyle(color: Colors.red),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),
         ],
@@ -349,7 +350,7 @@ class _AssetListItem extends StatelessWidget {
           ),
           subtitle: Text(
             '${item.assetType ?? context.l10n.typeLabel} • ${item.source} • '
-            '${DateFormat.yMMMMd().format(item.date)}',
+            '${DateDisplay.long(context, item.date)}',
           ),
           trailing: Text(
             '${MoneyFormatter.format(item.value, item.currency)} ${item.currency}',

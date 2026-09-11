@@ -99,9 +99,13 @@ class AccountsBloc extends Bloc<AccountsEvent, AccountsState>
   // these would have to be threaded through all three state subclasses to sit
   // beside it. Kept with the id of the account they belong to so a payload
   // left over from an earlier delete cannot be applied to a different one.
-  String? _undoAccountId;
-  List<String> _undoTombstonedTxIds = const [];
-  List<String> _undoMovedTxIds = const [];
+  /// What each deleted account took with it, keyed by the account's id, for
+  /// [UndoDeleteAccount]. Keyed rather than three flat fields because a delete
+  /// of a selection has to be able to put every account in it back, and
+  /// because a payload recorded for one account must never be applied to
+  /// another.
+  final Map<String, ({List<String> tombstoned, List<String> moved})>
+  _undoPayloads = {};
 
   StreamSubscription<void>? _transactionsSubscription;
   // The accounts table itself, not only the transactions posted against it.
@@ -355,7 +359,7 @@ class AccountsBloc extends Bloc<AccountsEvent, AccountsState>
     if (currentState is! AccountsLoadSuccess) {
       emit(
         AccountsLoadInProgress(
-          recentlyDeletedAccount: currentState.recentlyDeletedAccount,
+          recentlyDeletedAccounts: currentState.recentlyDeletedAccounts,
           activeDate: currentState.activeDate,
           dateStep: currentState.dateStep,
           filters: currentState.filters,
@@ -717,9 +721,6 @@ class AccountsBloc extends Bloc<AccountsEvent, AccountsState>
       double income = currentStats.totalIncome;
       double expense = currentStats.totalExpense;
 
-      debugPrint(
-        '[SnackBarDebug] AccountsBloc Emitting Success. recentlyDeletedAccount: ${currentState is AccountsLoadSuccess ? currentState.recentlyDeletedAccount?.name : 'null'} -> ${currentState is AccountsLoadSuccess ? currentState.recentlyDeletedAccount?.name : 'null'}',
-      );
       emit(
         AccountsLoadSuccess(
           accounts: sortedAccounts,
@@ -749,7 +750,7 @@ class AccountsBloc extends Bloc<AccountsEvent, AccountsState>
           previousAccountRealExpenses: prevStats.realExpense,
           income: income,
           expense: expense,
-          recentlyDeletedAccount: state.recentlyDeletedAccount,
+          recentlyDeletedAccounts: state.recentlyDeletedAccounts,
           // The only place an AccountsLoadSuccess is built from scratch; every
           // other emit goes through copyWith, which carries these forward.
           unfilteredAccountCount: unfilteredAccountCount,
@@ -762,7 +763,7 @@ class AccountsBloc extends Bloc<AccountsEvent, AccountsState>
       PerformanceLogger().stop('Accounts Screen Load');
       emit(
         AccountsLoadFailure(
-          recentlyDeletedAccount: state.recentlyDeletedAccount,
+          recentlyDeletedAccounts: state.recentlyDeletedAccounts,
           activeDate: state.activeDate,
           dateStep: state.dateStep,
           filters: state.filters,
@@ -1230,6 +1231,7 @@ class AccountsBloc extends Bloc<AccountsEvent, AccountsState>
     final accountToDelete = currentState.accounts.firstWhereOrNull(
       (acc) => acc.id == event.id,
     );
+    _forgetUndo();
     try {
       _rememberUndo(
         event.id,
@@ -1246,8 +1248,10 @@ class AccountsBloc extends Bloc<AccountsEvent, AccountsState>
     if (isShuttingDown) return;
     emit(
       currentState.copyWith(
-        recentlyDeletedAccount: accountToDelete,
-        clearRecentlyDeletedAccount: accountToDelete == null,
+        recentlyDeletedAccounts: accountToDelete == null
+            ? null
+            : [accountToDelete],
+        clearRecentlyDeletedAccounts: accountToDelete == null,
         clearError: true,
       ),
     );
@@ -1264,6 +1268,7 @@ class AccountsBloc extends Bloc<AccountsEvent, AccountsState>
     final accountToDelete = currentState.accounts.firstWhereOrNull(
       (acc) => acc.id == event.accountId,
     );
+    _forgetUndo();
     try {
       _rememberUndo(
         event.accountId,
@@ -1280,8 +1285,10 @@ class AccountsBloc extends Bloc<AccountsEvent, AccountsState>
     if (isShuttingDown) return;
     emit(
       currentState.copyWith(
-        recentlyDeletedAccount: accountToDelete,
-        clearRecentlyDeletedAccount: accountToDelete == null,
+        recentlyDeletedAccounts: accountToDelete == null
+            ? null
+            : [accountToDelete],
+        clearRecentlyDeletedAccounts: accountToDelete == null,
         clearError: true,
       ),
     );
@@ -1298,6 +1305,7 @@ class AccountsBloc extends Bloc<AccountsEvent, AccountsState>
     final accountToDelete = currentState.accounts.firstWhereOrNull(
       (acc) => acc.id == event.accountId,
     );
+    _forgetUndo();
     try {
       _rememberUndo(
         event.accountId,
@@ -1315,8 +1323,10 @@ class AccountsBloc extends Bloc<AccountsEvent, AccountsState>
     if (isShuttingDown) return;
     emit(
       currentState.copyWith(
-        recentlyDeletedAccount: accountToDelete,
-        clearRecentlyDeletedAccount: accountToDelete == null,
+        recentlyDeletedAccounts: accountToDelete == null
+            ? null
+            : [accountToDelete],
+        clearRecentlyDeletedAccounts: accountToDelete == null,
         clearError: true,
       ),
     );
@@ -1328,22 +1338,24 @@ class AccountsBloc extends Bloc<AccountsEvent, AccountsState>
     Emitter<AccountsState> emit,
   ) async {
     final currentState = state;
+    final deleted = currentState.recentlyDeletedAccounts;
     if (currentState is! AccountsLoadSuccess ||
-        currentState.recentlyDeletedAccount == null) {
+        deleted == null ||
+        deleted.isEmpty) {
       return;
     }
-    final account = currentState.recentlyDeletedAccount!;
-    // Only the payload recorded for this very account: anything left over from
-    // an earlier delete names rows that have nothing to do with it.
-    final forThisAccount = _undoAccountId == account.id;
     try {
-      await _accountRepository.restoreAccount(
-        account,
-        tombstonedTransactionIds: forThisAccount
-            ? _undoTombstonedTxIds
-            : const [],
-        movedTransactionIds: forThisAccount ? _undoMovedTxIds : const [],
-      );
+      for (final account in deleted) {
+        // Only the payload recorded for this very account: anything left over
+        // from an earlier delete names rows that have nothing to do with it,
+        // which is what keying the map by id rules out.
+        final payload = _undoPayloads[account.id];
+        await _accountRepository.restoreAccount(
+          account,
+          tombstonedTransactionIds: payload?.tombstoned ?? const [],
+          movedTransactionIds: payload?.moved ?? const [],
+        );
+      }
     } catch (e) {
       debugPrint('[AccountsBloc] ERROR restoring account: $e');
       if (isShuttingDown) return;
@@ -1355,7 +1367,7 @@ class AccountsBloc extends Bloc<AccountsEvent, AccountsState>
     _forgetUndo();
     emit(
       currentState.copyWith(
-        clearRecentlyDeletedAccount: true,
+        clearRecentlyDeletedAccounts: true,
         clearError: true,
       ),
     );
@@ -1368,26 +1380,19 @@ class AccountsBloc extends Bloc<AccountsEvent, AccountsState>
     List<String> tombstoned = const [],
     List<String> moved = const [],
   }) {
-    _undoAccountId = accountId;
-    _undoTombstonedTxIds = tombstoned;
-    _undoMovedTxIds = moved;
+    _undoPayloads[accountId] = (tombstoned: tombstoned, moved: moved);
   }
 
   void _forgetUndo() {
-    _undoAccountId = null;
-    _undoTombstonedTxIds = const [];
-    _undoMovedTxIds = const [];
+    _undoPayloads.clear();
   }
 
   void _onClearRecentlyDeletedAccount(
     ClearRecentlyDeletedAccount event,
     Emitter<AccountsState> emit,
   ) {
-    debugPrint(
-      '[SnackBarDebug] AccountsBloc: Clearing recentlyDeletedAccount (Explicit Clear)',
-    );
     _forgetUndo();
-    emit(state.copyWith(clearRecentlyDeletedAccount: true));
+    emit(state.copyWith(clearRecentlyDeletedAccounts: true));
   }
 
   void _onSortAccounts(SortAccounts event, Emitter<AccountsState> emit) {
@@ -1827,18 +1832,57 @@ class AccountsBloc extends Bloc<AccountsEvent, AccountsState>
     DeleteMultipleAccounts event,
     Emitter<AccountsState> emit,
   ) async {
-    // Loop through IDs and delete each with transactions to ensure safety from FK crashes.
-    // Using simple loop for now as we don't have a bulk cascading delete in repo/DAO yet.
-    for (final id in event.accountIds) {
-      await _accountRepository.deleteAccountWithTransactions(id);
+    final currentState = state;
+    if (currentState is! AccountsLoadSuccess) return;
+
+    // Loop through IDs and delete each one exactly the way the single delete
+    // does - with no bulk cascading delete in the repo/DAO, the choice between
+    // moving the transactions and removing them is made per account here.
+    //
+    // The loop is not atomic: a throw halfway leaves the earlier ids deleted,
+    // so the reload below has to run on the failure path too, or the list
+    // keeps showing rows that are already gone. Whatever was removed before
+    // the throw is still handed back to Undo.
+    _forgetUndo();
+    final removed = <Account>[];
+    String? failure;
+    try {
+      for (final id in event.accountIds) {
+        final newAccountId = event.newAccountId;
+        if (newAccountId != null) {
+          _rememberUndo(
+            id,
+            moved: await _accountRepository
+                .deleteAccountAndReassignTransactions(id, newAccountId),
+          );
+        } else {
+          _rememberUndo(
+            id,
+            tombstoned: await _accountRepository.deleteAccountWithTransactions(
+              id,
+            ),
+          );
+        }
+        // Read while the row is still in the loaded list: after the reload
+        // below there is nothing left to hand back to Undo.
+        final account = currentState.accounts.firstWhereOrNull(
+          (a) => a.id == id,
+        );
+        if (account != null) removed.add(account);
+      }
+    } catch (e) {
+      debugPrint('[AccountsBloc] ERROR deleting multiple accounts: $e');
+      failure = e.toString();
     }
-    // Note: We aren't setting recentlyDeletedAccount for bulk delete because UI doesn't usually undo bulk.
-    // Undo only supports single account for now based on state model.
     if (isShuttingDown) return;
     emit(
-      (state as AccountsLoadSuccess).copyWith(
+      currentState.copyWith(
         selectedAccountIds: {},
         isSelectionModeActive: false,
+        recentlyDeletedAccounts: removed.isEmpty ? null : removed,
+        clearRecentlyDeletedAccounts: removed.isEmpty,
+        error: failure,
+        clearError: failure == null,
       ),
     );
     add(LoadAccounts());
@@ -1848,15 +1892,23 @@ class AccountsBloc extends Bloc<AccountsEvent, AccountsState>
     UpdateAccountTypeForMultipleAccounts event,
     Emitter<AccountsState> emit,
   ) async {
-    await _accountRepository.updateAccountTypeForMultipleAccounts(
-      event.accountIds,
-      event.accountTypeId,
-    );
+    String? failure;
+    try {
+      await _accountRepository.updateAccountTypeForMultipleAccounts(
+        event.accountIds,
+        event.accountTypeId,
+      );
+    } catch (e) {
+      debugPrint('[AccountsBloc] ERROR updating type for multiple accounts: $e');
+      failure = e.toString();
+    }
     if (isShuttingDown) return;
     emit(
       (state as AccountsLoadSuccess).copyWith(
         selectedAccountIds: {},
         isSelectionModeActive: false,
+        error: failure,
+        clearError: failure == null,
       ),
     );
     add(LoadAccounts());

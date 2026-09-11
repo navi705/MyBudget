@@ -392,6 +392,8 @@ class AccountListItem extends StatelessWidget {
                   ),
                   title: Text(
                     account.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 18,

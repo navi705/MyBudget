@@ -49,6 +49,24 @@ class DashboardLoadSuccess extends DashboardState {
   /// non-empty the figures shown are understated and the UI must say so.
   final Set<String> unconvertibleCurrencies;
 
+  /// What the transactions of each month add up to, in [selectedCurrency],
+  /// keyed on the first day of the month.
+  ///
+  /// The whole history, not the selected period: it is the series the Forecast
+  /// tab fits its trend through, and a trend over one month is not a trend.
+  /// Fetched only while that tab is open - it is a grouped scan of every
+  /// transaction ever recorded - and the last answer is carried forward while
+  /// the user is on another tab, so switching back shows figures rather than
+  /// an empty chart.
+  final Map<DateTime, double> monthlyNetFlows;
+
+  /// Everything held today, priced in [selectedCurrency].
+  ///
+  /// Deliberately today's figure and not the selected period's: the forecast
+  /// walks backwards from what the accounts screen says is there now, so that
+  /// the two agree about the present before anyone argues about the future.
+  final double currentNetWorth;
+
   DashboardLoadSuccess({
     this.accounts = const [],
     this.transactions = const [],
@@ -73,6 +91,8 @@ class DashboardLoadSuccess extends DashboardState {
     this.availableCurrencies = const [],
     this.currencyDesignations = const {}, // Added
     this.unconvertibleCurrencies = const {},
+    this.monthlyNetFlows = const {},
+    this.currentNetWorth = 0,
   }) : selectedDay = selectedDay ?? DateTime.now(),
        dateRangeStart =
            dateRangeStart ?? DateTime.now().subtract(const Duration(days: 30)),
@@ -102,6 +122,8 @@ class DashboardLoadSuccess extends DashboardState {
     List<Currency>? availableCurrencies,
     Map<String, CurrencyDesignation>? currencyDesignations, // Added
     Set<String>? unconvertibleCurrencies,
+    Map<DateTime, double>? monthlyNetFlows,
+    double? currentNetWorth,
   }) {
     return DashboardLoadSuccess(
       accounts: accounts ?? this.accounts,
@@ -131,6 +153,8 @@ class DashboardLoadSuccess extends DashboardState {
           currencyDesignations ?? this.currencyDesignations, // Added
       unconvertibleCurrencies:
           unconvertibleCurrencies ?? this.unconvertibleCurrencies,
+      monthlyNetFlows: monthlyNetFlows ?? this.monthlyNetFlows,
+      currentNetWorth: currentNetWorth ?? this.currentNetWorth,
     );
   }
 
@@ -159,6 +183,8 @@ class DashboardLoadSuccess extends DashboardState {
     availableCurrencies,
     currencyDesignations, // Added
     unconvertibleCurrencies,
+    monthlyNetFlows,
+    currentNetWorth,
   ];
 }
 

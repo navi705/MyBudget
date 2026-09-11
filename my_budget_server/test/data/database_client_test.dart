@@ -18,7 +18,15 @@ void main() {
   setUp(() {
     pool = _MockPool();
     statements = [];
-    when(() => pool.execute(any<Object>())).thenAnswer((invocation) async {
+    // One stub for both shapes of call: a matcher naming `parameters` also
+    // matches a call that left it out, so a second stub would shadow this one
+    // rather than sit beside it.
+    when(
+      () => pool.execute(
+        any<Object>(),
+        parameters: any<Object?>(named: 'parameters'),
+      ),
+    ).thenAnswer((invocation) async {
       statements.add('${invocation.positionalArguments.first}');
       return _MockResult();
     });
@@ -254,6 +262,72 @@ void main() {
       final sequence = sql.indexOf('CREATE SEQUENCE IF NOT EXISTS sync_seq');
       expect(widen, greaterThanOrEqualTo(0));
       expect(widen, lessThan(sequence));
+    });
+  });
+  // `server_seq` says how far a device has read; it cannot say that what was
+  // read has since been thrown away. The dataset id names the contents, so a
+  // wipe is something a client can notice on its own.
+  group('the server names the data it holds', () {
+    test('a fresh database gets somewhere to keep the id', () async {
+      final sql = await schemaStatements();
+
+      expect(
+        sql,
+        contains(
+          'CREATE TABLE IF NOT EXISTS sync_meta ( key TEXT PRIMARY KEY, '
+          'value TEXT NOT NULL );',
+        ),
+      );
+    });
+
+    test('an id is seeded without overwriting one already there', () async {
+      final sql = await schemaStatements();
+
+      expect(
+        sql,
+        contains(
+          r'INSERT INTO sync_meta (key, value) VALUES ($1, $2) '
+          'ON CONFLICT (key) DO NOTHING',
+        ),
+      );
+    });
+
+    test('it is reissued only when every synced table is empty', () async {
+      final sql = await schemaStatements();
+      final reissue = sql.firstWhere(
+        (s) => s.contains('DO UPDATE SET value = EXCLUDED.value'),
+      );
+
+      // Asked and answered in one statement: a read followed by a decision
+      // leaves room for a row to arrive in between.
+      expect(reissue, contains('WHERE NOT EXISTS'));
+      expect(reissue, contains('ON CONFLICT (key)'));
+      for (final table in DatabaseClient.syncedTables) {
+        expect(reissue, contains('(SELECT 1 FROM $table LIMIT 1)'));
+      }
+    });
+
+    test('both writes carry the same id under the same key', () async {
+      await schemaStatements();
+
+      final captured = verify(
+        () => pool.execute(
+          any<Object>(),
+          parameters: captureAny<Object?>(named: 'parameters'),
+        ),
+      )
+          .captured
+          .whereType<List<Object?>>()
+          .where(
+            (p) => p.isNotEmpty && p.first == DatabaseClient.datasetIdKey,
+          )
+          .toList();
+
+      expect(captured, hasLength(2));
+      // The seed and the reissue are two statements about one id: whichever of
+      // them lands, the row ends up holding the same value.
+      expect(captured.first[1], captured.last[1]);
+      expect(captured.first[1], isA<String>());
     });
   });
 }

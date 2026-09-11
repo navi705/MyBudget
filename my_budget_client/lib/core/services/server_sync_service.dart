@@ -105,6 +105,22 @@ const String _legacyServerPullCursorKey = 'server_last_sync_timestamp';
 /// invisible from that device: it can see its own writes arrive.
 const String serverPullCursorOriginKey = 'server_pull_cursor_origin';
 
+/// Which body of data on that server the cursor was counted against.
+///
+/// The origin key above catches a device pointed at a *different* server. It
+/// cannot catch the same server having lost what it held: a cursor answers
+/// "what has arrived since I last looked", which quietly assumes the thing it
+/// counts still exists. Wipe or replace the server's database and every
+/// device sits at a number above everything that is left, owes nothing
+/// because it already told this server everything, pulls nothing because
+/// there is nothing newer - and reports a healthy sync over an empty server
+/// for as long as nobody presses "re-upload everything" by hand.
+///
+/// The server issues a new id whenever it starts up holding no synced rows,
+/// so a change here means precisely that its copy is gone. See
+/// [ServerSyncService._adoptServerDataset].
+const String serverDatasetIdKey = 'server_dataset_id';
+
 class ServerSyncService {
   final AppDatabase _database;
   final SettingsRepository _settingsRepository;
@@ -938,6 +954,43 @@ class ServerSyncService {
     }
     await prefs.setInt(serverPullCursorKey, 0);
     await prefs.setString(serverPullCursorOriginKey, baseUrl);
+    // The dataset id belongs to the server that issued it. Kept across a
+    // change of address it would read as "this server lost its data" on the
+    // first pull from the new one, and re-upload the whole budget to answer a
+    // question nobody asked.
+    await prefs.remove(serverDatasetIdKey);
+  }
+
+  /// Reacts to the server having replaced the data the cursor counts.
+  ///
+  /// Returns true when it has, in which case the page just fetched was read
+  /// against a cursor that no longer means anything and the caller starts the
+  /// pull over. The push that follows the pull carries the budget back up.
+  ///
+  /// Everything is queued rather than pushed from here: the queue is what the
+  /// existing push path drains, in order, with its own batching and retries.
+  Future<bool> _adoptServerDataset(
+    SharedPreferences prefs,
+    Map<String, dynamic> body,
+  ) async {
+    final datasetId = body['dataset_id'] as String?;
+    // A server too old to send one says nothing either way, and guessing
+    // would re-upload the whole budget on every single sync.
+    if (datasetId == null) return false;
+
+    final known = prefs.getString(serverDatasetIdKey);
+    await prefs.setString(serverDatasetIdKey, datasetId);
+    if (known == null || known == datasetId) return false;
+
+    debugPrint(
+      '[ServerSync] Server dataset changed ($known -> $datasetId): its copy '
+      'was wiped or replaced. Re-uploading everything from this device.',
+    );
+
+    await prefs.setInt(serverPullCursorKey, 0);
+    await _database.queueEverythingForPush();
+    await _collapsePushQueue();
+    return true;
   }
 
   Future<void> _pull() async {
@@ -991,7 +1044,15 @@ class ServerSyncService {
       fetchStopwatch.stop();
 
       if (response.statusCode == 200) {
-        final body = jsonDecode(response.body);
+        final body = jsonDecode(response.body) as Map<String, dynamic>;
+
+        if (await _adoptServerDataset(prefs, body)) {
+          // The cursor is back at 0 and the whole budget is queued. Read the
+          // server again from the start rather than applying a page that was
+          // cut from a cursor into data that is gone.
+          continue;
+        }
+
         final changesMap = body['changes'] as Map<String, dynamic>;
         final serverTimestamp = (body['server_timestamp'] as num).toInt();
         // has_more: server signals that at least one table hit the query limit
@@ -1925,6 +1986,16 @@ class ServerSyncService {
   /// statements instead of 5 000.
   static const int _maxBoundVariables = 999;
 
+  /// The drift table behind each SQL table name the pull writes to.
+  ///
+  /// Read off the schema instead of typed out, so a table added to
+  /// [_pullTableOrder] cannot quietly end up without an entry - which is the
+  /// exact bug the map exists to prevent, and one that shows up as a screen
+  /// that does not react rather than as an error.
+  late final Map<String, drift_db.TableInfo<dynamic, dynamic>> _tablesByName = {
+    for (final table in _database.allTables) table.actualTableName: table,
+  };
+
   /// Applies a whole pulled table in as few statements as the variable cap
   /// allows, with exactly the per-row semantics the single-row upserts had.
   ///
@@ -1973,6 +2044,18 @@ class ServerSyncService {
     );
     final guard = _lastWriteWins(table);
 
+    // What a custom statement wrote is invisible to drift unless the statement
+    // names it, and a stream query over a table nobody named goes on serving
+    // the rows it read before the pull. The rows were in the database all
+    // along - the dashboard, the transaction list and the balances simply
+    // never re-queried for them, so a transaction added on another device
+    // appeared only once something else made the screen ask again, such as
+    // paging to another month. It is also what the `_isApplyingRemoteChanges`
+    // guard on the auto-sync listener is written against: the echo that guard
+    // exists to ignore is this notification.
+    final touched = _tablesByName[table];
+    assert(touched != null, 'no drift table is named $table');
+
     for (final shape in byShape.entries) {
       final shapeRows = shape.value;
       for (var start = 0; start < shapeRows.length; start += rowsPerStatement) {
@@ -1987,6 +2070,7 @@ class ServerSyncService {
           '        ${shape.key}\n'
           '      WHERE $guard',
           variables: [for (final json in chunk) ...bind(json)],
+          updates: touched == null ? null : {touched},
         );
       }
     }

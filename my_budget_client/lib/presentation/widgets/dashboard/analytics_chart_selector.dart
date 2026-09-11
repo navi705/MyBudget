@@ -80,6 +80,11 @@ class _BalanceReportWidgetState extends State<BalanceReportWidget> {
 
         Expanded(
           child: SingleChildScrollView(
+            // Always scrollable, so the pull-to-refresh above this pane still
+            // gets a gesture: with the default physics content that fits the
+            // viewport reports no scroll notifications at all, and the pull
+            // would simply do nothing.
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

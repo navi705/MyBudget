@@ -26,6 +26,8 @@ import 'package:my_budget_client/domain/entities/category_with_total.dart';
 import 'package:my_budget_client/presentation/blocs/styles/styles_bloc.dart';
 import 'package:my_budget_client/presentation/widgets/delete_category_dialog.dart';
 import 'package:my_budget_client/presentation/widgets/generic/generic_filter_app_bar.dart';
+import 'package:my_budget_client/presentation/widgets/generic/app_state_view.dart';
+import 'package:my_budget_client/presentation/widgets/generic/bloc_refresh_indicator.dart';
 import 'package:my_budget_client/core/enums/filter_enums.dart';
 import 'package:my_budget_client/core/theme/pane_layout.dart';
 import 'package:my_budget_client/presentation/widgets/account_list_item.dart'
@@ -106,6 +108,10 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   }) {
     return ListView.builder(
       controller: _scrollController,
+      // Always scrollable, so a list of two or three categories can still be
+      // pulled: with the default physics a list shorter than the viewport
+      // swallows the drag and the gesture does nothing.
+      physics: const AlwaysScrollableScrollPhysics(),
       // Room for the FAB that floats over this list: 56dp of button, its 16dp
       // margin, and 16dp so the last row reads as a row rather than as
       // something half-hidden.
@@ -578,7 +584,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                 child: BlocProvider.value(
                   value: context.read<CategoriesBloc>(),
                   child: DeleteCategoryDialog(
-                    categoryToDelete: state.categoryToDelete,
+                    categoriesToDelete: state.categoriesToDelete,
                     allCategories: state.allCategories,
                   ),
                 ),
@@ -613,18 +619,19 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
         BlocListener<CategoriesBloc, CategoriesState>(
           listenWhen: (previous, current) {
             final prevDelete = previous is CategoriesLoadSuccess
-                ? previous.recentlyDeletedCategory
+                ? previous.recentlyDeletedCategories
                 : null;
             final currDelete = current is CategoriesLoadSuccess
-                ? current.recentlyDeletedCategory
+                ? current.recentlyDeletedCategories
                 : null;
-            return prevDelete != currDelete && currDelete != null;
+            return prevDelete != currDelete &&
+                (currDelete?.isNotEmpty ?? false);
           },
           listener: (context, state) {
             final recentlyDeleted = state is CategoriesLoadSuccess
-                ? state.recentlyDeletedCategory
+                ? state.recentlyDeletedCategories
                 : null;
-            if (recentlyDeleted != null) {
+            if (recentlyDeleted != null && recentlyDeleted.isNotEmpty) {
               final scaffoldMessenger = ScaffoldMessenger.of(context);
               scaffoldMessenger.removeCurrentSnackBar();
 
@@ -632,10 +639,15 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                   .showSnackBar(
                     SnackBar(
                       showCloseIcon: true,
-                      closeIconColor: Colors.white,
                       duration: const Duration(seconds: 4),
                       content: Text(
-                        l10n.itemDeletedMessage(recentlyDeleted.name),
+                        l10n.itemDeletedMessage(
+                          recentlyDeleted.length == 1
+                              ? recentlyDeleted.single.name
+                              : l10n.selectedCountLabel(
+                                  recentlyDeleted.length.toString(),
+                                ),
+                        ),
                       ),
                       action: SnackBarAction(
                         label: l10n.undoButton,
@@ -799,64 +811,82 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                       constraints: const BoxConstraints(
                         maxWidth: kContentMaxWidth,
                       ),
-                      child: BlocBuilder<SettingsBloc, SettingsState>(
-                        buildWhen: (previous, current) =>
-                            categoriesGridViewEnabled(previous) !=
-                            categoriesGridViewEnabled(current),
-                        builder: (context, settingsState) {
-                          if (categoriesGridViewEnabled(settingsState)) {
-                            return CategoryGrid(
-                              topLevelCategories: topLevelCategories,
+                      child: BlocRefreshIndicator<CategoriesBloc, CategoriesState>(
+                        onRefresh: () => context.read<CategoriesBloc>().add(
+                          LoadCategories(),
+                        ),
+                        isDone: (state) =>
+                            state is CategoriesLoadSuccess ||
+                            state is CategoriesLoadFailure,
+                        // Wraps whichever view is on screen: the list and the
+                        // grid below both read this bloc, and only one of the
+                        // two is ever mounted at once, so a single indicator
+                        // covers both.
+                        child: BlocBuilder<SettingsBloc, SettingsState>(
+                          buildWhen: (previous, current) =>
+                              categoriesGridViewEnabled(previous) !=
+                              categoriesGridViewEnabled(current),
+                          builder: (context, settingsState) {
+                            if (categoriesGridViewEnabled(settingsState)) {
+                              return CategoryGrid(
+                                topLevelCategories: topLevelCategories,
+                                tree: tree,
+                                selectedCategoryIds: successState
+                                    .selectedCategoryIds
+                                    .toSet(),
+                                mainCurrencyCode: successState.mainCurrencyCode,
+                                currencyDesignations:
+                                    successState.currencyDesignations,
+                                controller: _scrollController,
+                                isLoadingMore: !successState.hasReachedMax,
+                                // Same FAB clearance as the list below.
+                                padding: const EdgeInsets.only(
+                                  left: 12,
+                                  right: 12,
+                                  bottom: kFabScrollBottomInset,
+                                ),
+                                onTap: (tappedCategory) {
+                                  if (successState.isSelectionModeActive) {
+                                    bloc.add(
+                                      ToggleCategorySelection(
+                                        tappedCategory.id!,
+                                      ),
+                                    );
+                                  } else {
+                                    _navigateToAddTransaction(
+                                      context,
+                                      tappedCategory,
+                                    );
+                                  }
+                                },
+                                onContextMenu: (category, position) =>
+                                    _showContextMenu(
+                                      context,
+                                      position,
+                                      category,
+                                      successState,
+                                    ),
+                              );
+                            }
+                            return _buildCategoryList(
+                              context,
+                              bloc: bloc,
+                              successState: successState,
                               tree: tree,
-                              selectedCategoryIds: successState
-                                  .selectedCategoryIds
-                                  .toSet(),
-                              mainCurrencyCode: successState.mainCurrencyCode,
-                              currencyDesignations:
-                                  successState.currencyDesignations,
-                              controller: _scrollController,
-                              isLoadingMore: !successState.hasReachedMax,
-                              // Same FAB clearance as the list below.
-                              padding: const EdgeInsets.only(
-                                left: 12,
-                                right: 12,
-                                bottom: kFabScrollBottomInset,
-                              ),
-                              onTap: (tappedCategory) {
-                                if (successState.isSelectionModeActive) {
-                                  bloc.add(
-                                    ToggleCategorySelection(tappedCategory.id!),
-                                  );
-                                } else {
-                                  _navigateToAddTransaction(
-                                    context,
-                                    tappedCategory,
-                                  );
-                                }
-                              },
-                              onContextMenu: (category, position) =>
-                                  _showContextMenu(
-                                    context,
-                                    position,
-                                    category,
-                                    successState,
-                                  ),
+                              topLevelCategories: topLevelCategories,
                             );
-                          }
-                          return _buildCategoryList(
-                            context,
-                            bloc: bloc,
-                            successState: successState,
-                            tree: tree,
-                            topLevelCategories: topLevelCategories,
-                          );
-                        },
+                          },
+                        ),
                       ),
                     ),
                   ),
                 );
               }
-              return Center(child: Text(context.l10n.accountsLoadFailure));
+              return AppStateView.error(
+                message: context.l10n.failedToLoadData,
+                onRetry: () =>
+                    context.read<CategoriesBloc>().add(LoadCategories()),
+              );
             },
           ),
           floatingActionButton: BlocBuilder<CategoriesBloc, CategoriesState>(
@@ -1448,7 +1478,13 @@ class _AddEditCategoryDialogState extends State<AddEditCategoryDialog> {
                                   },
                                 ),
                                 const SizedBox(width: 8),
-                                Text(category.name),
+                                Expanded(
+                                  child: Text(
+                                    category.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
                               ],
                             ),
                             stringGetter: (category) => category.name,

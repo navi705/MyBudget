@@ -194,7 +194,11 @@ class CategoryPieChart extends StatelessWidget {
 
         final iconWidget = style != null
             ? IconUtils.getIconWidget(style)
-            : const Icon(Icons.category, color: Colors.white, size: 16);
+            : Icon(
+                Icons.category,
+                color: Theme.of(context).colorScheme.onSurface,
+                size: 16,
+              );
 
         final percentage = totalSum > 0 ? (entry.value / totalSum) : 0.0;
 

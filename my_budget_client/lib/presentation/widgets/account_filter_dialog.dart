@@ -1,22 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
+import 'package:my_budget_client/core/enums/filter_enums.dart';
+import 'package:my_budget_client/core/extensions/context_extensions.dart';
+import 'package:my_budget_client/core/theme/app_spacing.dart';
+import 'package:my_budget_client/core/utils/dialog_utils.dart';
 import 'package:my_budget_client/domain/entities/account_type.dart';
 import 'package:my_budget_client/domain/entities/currency.dart';
 import 'package:my_budget_client/domain/repositories/account_repository.dart';
-
 import 'package:my_budget_client/presentation/blocs/accounts/accounts_bloc.dart';
 import 'package:my_budget_client/presentation/blocs/categories/categories_bloc.dart'
     hide FiltersChanged;
 import 'package:my_budget_client/presentation/blocs/currency/currency_bloc.dart';
-import 'package:my_budget_client/presentation/blocs/settings/settings_bloc.dart';
-import 'package:my_budget_client/presentation/widgets/multi_select_dialog.dart';
-import 'package:my_budget_client/presentation/widgets/currency_selection_dialog.dart';
 import 'package:my_budget_client/presentation/blocs/currency_converter/currency_converter_bloc.dart';
-import 'package:my_budget_client/core/enums/filter_enums.dart';
-import 'package:my_budget_client/core/utils/dialog_utils.dart';
-import 'package:my_budget_client/core/extensions/context_extensions.dart';
-import 'package:my_budget_client/core/theme/app_spacing.dart';
+import 'package:my_budget_client/presentation/blocs/settings/settings_bloc.dart';
+import 'package:my_budget_client/presentation/widgets/currency_selection_dialog.dart';
+import 'package:my_budget_client/presentation/widgets/generic/app_state_view.dart';
+import 'package:my_budget_client/presentation/widgets/multi_select_dialog.dart';
 
 void showAccountFilterDialog(
   BuildContext context,
@@ -383,6 +383,16 @@ class _AccountFilterDialogState extends State<AccountFilterDialog> {
                         });
                       }
                     },
+                  );
+                }
+                if (state is CurrencyLoadFailure) {
+                  // Falls through to the spinner otherwise: a currency
+                  // load that failed left this row turning forever, with
+                  // no way to ask for it again.
+                  return AppStateView.inlineError(
+                    message: context.l10n.currencyLoadError,
+                    onRetry: () =>
+                        context.read<CurrencyBloc>().add(LoadCurrencies()),
                   );
                 }
                 return const CircularProgressIndicator();

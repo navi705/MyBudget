@@ -44,9 +44,23 @@ void main() {
     repo = _MockSyncRepository();
     when(() => repo.getChanges(any(), limit: any(named: 'limit')))
         .thenAnswer((_) async => _emptyChanges());
+    when(repo.datasetId).thenAnswer((_) async => 'dataset-1');
   });
 
   group('GET /api/sync/pull', () {
+    // The cursor below is a position in a body of data, and says nothing about
+    // that body still being there. A client that cannot tell "nothing new"
+    // from "the copy you were counting is gone" reports a healthy sync over an
+    // empty server until somebody re-uploads by hand.
+    test('every page names the body of data the cursor counts', () async {
+      final response = await route.onRequest(
+        contextFor(Request.get(Uri.parse('http://localhost/api/sync/pull'))),
+      );
+
+      final body = jsonDecode(await response.body()) as Map<String, dynamic>;
+      expect(body['dataset_id'], 'dataset-1');
+    });
+
     test('a non-GET method is rejected without touching the repository',
         () async {
       final response = await route.onRequest(

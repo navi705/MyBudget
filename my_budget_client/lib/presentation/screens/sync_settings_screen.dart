@@ -287,11 +287,27 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
       'server_sync_token',
       _serverTokenController.text.trim(),
     );
+    final unusable = normalizeSyncBaseUrl(url) == null;
+    // Arming the machinery here is the other half of _toggleServer, which can
+    // only start it when an address is already saved. The ordinary order to set
+    // this up in is the opposite one - switch the server on, then type where it
+    // is - and that order left the socket and the auto-sync listener dead for
+    // the rest of the session, with a Sync button that worked and nothing at
+    // all happening on its own.
+    //
+    // Torn down first because this also runs when the address CHANGES: a socket
+    // that is already up is one initWebSocket skips, and it would be left
+    // pointing at the server the user has just stopped using.
+    if (!unusable && _isServerEnabled) {
+      _serverSyncService.stop();
+      await _serverSyncService.initWebSocket();
+      await _serverSyncService.initAutoSync();
+    }
+
     if (!mounted) return;
     // Saving an unusable address is allowed — half-typed settings are normal —
     // but it is said out loud, because sync will simply not run until it is
     // fixed and nothing else in the app would mention it.
-    final unusable = normalizeSyncBaseUrl(url) == null;
     _showSnackbar(
       unusable
           ? context.l10n.syncUrlNotConfigured
@@ -668,12 +684,12 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
                           ? _syncNow
                           : null,
                       icon: _isSyncing
-                          ? const SizedBox(
+                          ? SizedBox(
                               width: 20,
                               height: 20,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: Colors.white,
+                                color: Theme.of(context).colorScheme.onPrimary,
                               ),
                             )
                           : const Icon(Icons.sync_alt),

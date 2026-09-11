@@ -11,6 +11,7 @@ import 'package:my_budget_client/domain/entities/exchange_rate.dart';
 import 'package:my_budget_client/domain/entities/currency.dart';
 import 'package:my_budget_client/domain/entities/currency_designation.dart';
 import 'package:my_budget_client/presentation/blocs/exchange_rates/exchange_rates_bloc.dart';
+import 'package:my_budget_client/presentation/widgets/generic/bloc_refresh_indicator.dart';
 import 'package:my_budget_client/presentation/widgets/generic/generic_filter_app_bar.dart';
 import 'package:my_budget_client/presentation/widgets/calendar_step_picker.dart';
 import 'package:my_budget_client/core/enums/filter_enums.dart';
@@ -264,43 +265,56 @@ class _ExchangeRatesViewState extends State<_ExchangeRatesView> {
       );
     }
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onSecondaryTapUp: (details) =>
-          _showEmptyAreaContextMenu(context, details.globalPosition),
-      onLongPressStart: (details) =>
-          _showEmptyAreaContextMenu(context, details.globalPosition),
-      // No itemExtent: 88dp left the ListTile only 72dp after the card margins,
-      // which its title + subtitle outgrow once the system font scale passes
-      // ~1.4. Letting the rows measure themselves costs a little scroll-extent
-      // precision but never clips the text.
-      child: ListView.builder(
-        controller: _scrollController,
-        itemCount: state.hasReachedMax
-            ? state.exchangeRates.length
-            : state.exchangeRates.length + 1,
-        itemBuilder: (context, index) {
-          if (index >= state.exchangeRates.length) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(16.0),
-                child: CircularProgressIndicator(),
-              ),
+    return BlocRefreshIndicator<ExchangeRatesBloc, ExchangeRatesState>(
+      onRefresh: () => context.read<ExchangeRatesBloc>().add(
+        const LoadExchangeRates(isRefresh: true),
+      ),
+      isDone: (state) =>
+          state.status == ExchangeRatesStatus.success ||
+          state.status == ExchangeRatesStatus.failure,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onSecondaryTapUp: (details) =>
+            _showEmptyAreaContextMenu(context, details.globalPosition),
+        onLongPressStart: (details) =>
+            _showEmptyAreaContextMenu(context, details.globalPosition),
+        // No itemExtent: 88dp left the ListTile only 72dp after the card margins,
+        // which its title + subtitle outgrow once the system font scale passes
+        // ~1.4. Letting the rows measure themselves costs a little scroll-extent
+        // precision but never clips the text.
+        child: ListView.builder(
+          controller: _scrollController,
+          // Always scrollable, so a page of rates shorter than the viewport
+          // can still be pulled: with the default physics a list that fits
+          // the screen reports no scroll notifications at all, and the pull
+          // above it would simply do nothing.
+          physics: const AlwaysScrollableScrollPhysics(),
+          itemCount: state.hasReachedMax
+              ? state.exchangeRates.length
+              : state.exchangeRates.length + 1,
+          itemBuilder: (context, index) {
+            if (index >= state.exchangeRates.length) {
+              return const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(16.0),
+                  child: CircularProgressIndicator(),
+                ),
+              );
+            }
+            final rate = state.exchangeRates[index];
+            final isSelected = state.selectedExchangeRates.contains(rate);
+            return _ExchangeRateListItem(
+              rate: rate,
+              isSelected: isSelected,
+              isSelectionMode: state.isSelectionModeActive,
+              designations: state.designations,
+              onSecondaryTapUp: (details) =>
+                  _showContextMenu(context, details, rate, state),
+              onTap: () =>
+                  _showAddEditExchangeRateDialog(context, existingRate: rate),
             );
-          }
-          final rate = state.exchangeRates[index];
-          final isSelected = state.selectedExchangeRates.contains(rate);
-          return _ExchangeRateListItem(
-            rate: rate,
-            isSelected: isSelected,
-            isSelectionMode: state.isSelectionModeActive,
-            designations: state.designations,
-            onSecondaryTapUp: (details) =>
-                _showContextMenu(context, details, rate, state),
-            onTap: () =>
-                _showAddEditExchangeRateDialog(context, existingRate: rate),
-          );
-        },
+          },
+        ),
       ),
     );
   }
@@ -568,6 +582,16 @@ class _ExchangeRatesViewState extends State<_ExchangeRatesView> {
                       );
                     }
                     Navigator.pop(context);
+                  } else {
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            context.l10n.formValidationPleaseSelectCurrency,
+                          ),
+                        ),
+                      );
                   }
                 },
                 child: Text(context.l10n.saveButton),
@@ -1221,42 +1245,51 @@ void _showDeleteConfirmation(
 
 void _showBulkPresetUpdate(BuildContext context, ExchangeRatesBloc bloc) {
   final presetController = TextEditingController(text: '1');
+  String? presetError;
   showDialog(
     context: context,
-    builder: (context) => AlertDialog(
-      title: Text(context.l10n.exchUpdatePresetTitle),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(context.l10n.exchUpdatePresetMessage),
-          const SizedBox(height: 16),
-          TextField(
-            controller: presetController,
-            decoration: InputDecoration(
-              labelText: context.l10n.exchPresetIdLabel,
-              border: const OutlineInputBorder(),
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) => AlertDialog(
+        title: Text(context.l10n.exchUpdatePresetTitle),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(context.l10n.exchUpdatePresetMessage),
+            const SizedBox(height: 16),
+            TextField(
+              controller: presetController,
+              decoration: InputDecoration(
+                labelText: context.l10n.exchPresetIdLabel,
+                border: const OutlineInputBorder(),
+                errorText: presetError,
+              ),
+              keyboardType: TextInputType.number,
+              autofocus: true,
             ),
-            keyboardType: TextInputType.number,
-            autofocus: true,
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.l10n.cancelButton),
+          ),
+          FilledButton(
+            onPressed: () {
+              final newPreset = int.tryParse(presetController.text);
+              if (newPreset != null) {
+                bloc.add(UpdateSelectedExchangeRatesPreset(newPreset));
+                Navigator.pop(context);
+              } else {
+                setState(
+                  () => presetError =
+                      context.l10n.formValidationPleaseEnterValidNumber,
+                );
+              }
+            },
+            child: Text(context.l10n.updateButton),
           ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(context.l10n.cancelButton),
-        ),
-        FilledButton(
-          onPressed: () {
-            final newPreset = int.tryParse(presetController.text);
-            if (newPreset != null) {
-              bloc.add(UpdateSelectedExchangeRatesPreset(newPreset));
-              Navigator.pop(context);
-            }
-          },
-          child: Text(context.l10n.updateButton),
-        ),
-      ],
     ),
   );
 }

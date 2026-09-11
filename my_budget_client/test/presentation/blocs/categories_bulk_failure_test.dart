@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_budget_client/core/enums/filter_enums.dart';
 import 'package:my_budget_client/domain/entities/category.dart';
 import 'package:my_budget_client/domain/entities/category_type.dart';
 import 'package:my_budget_client/domain/entities/currency_designation.dart';
 import 'package:my_budget_client/domain/entities/settings.dart';
+import 'package:my_budget_client/domain/entities/transaction.dart';
 import 'package:my_budget_client/domain/repositories/category_repository.dart';
 import 'package:my_budget_client/domain/repositories/currency_repository.dart';
 import 'package:my_budget_client/domain/repositories/settings_repository.dart';
@@ -56,6 +58,16 @@ class _FakeCategoryRepository extends Fake implements CategoryRepository {
 class _FakeTransactionRepository extends Fake implements TransactionRepository {
   @override
   Stream<void> watchTransactionChanges() => const Stream.empty();
+
+  /// No transactions anywhere, so a bulk delete goes straight through instead
+  /// of stopping to ask where the transactions of the selection should go.
+  @override
+  Future<List<Transaction>> getTransactionsWithFilters({
+    int limit = 10,
+    int offset = 0,
+    Sort sort = Sort.descending,
+    TransactionFilters? filters,
+  }) async => const [];
 
   @override
   Future<Map<String, double>> getCategoryTotalsInMainCurrency({

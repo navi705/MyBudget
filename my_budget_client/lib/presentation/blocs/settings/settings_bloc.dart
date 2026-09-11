@@ -236,6 +236,10 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       LogicalKeyboardKey.control,
       LogicalKeyboardKey.digit3,
     });
+    addIfMissing('dashboard_tab_4', {
+      LogicalKeyboardKey.control,
+      LogicalKeyboardKey.digit4,
+    });
 
     // Data Tabs
     addIfMissing('data_tab_1', {

@@ -678,6 +678,7 @@ class TransactionsBloc extends Bloc<TransactionsEvent, TransactionsState> {
       emit(
         state.copyWith(
           status: TransactionStatus.success,
+          clearError: true,
           transactions: processResult.transactionsWithStyles,
           startIndex: 0,
           hasMoreUp: false,
@@ -774,6 +775,7 @@ class TransactionsBloc extends Bloc<TransactionsEvent, TransactionsState> {
       emit(
         state.copyWith(
           status: TransactionStatus.success,
+          clearError: true,
           transactions: updatedList,
           startIndex: newStartIndex,
           hasMoreDown: true,
@@ -785,9 +787,9 @@ class TransactionsBloc extends Bloc<TransactionsEvent, TransactionsState> {
         ),
       );
       emit(state.copyWith(jumpToItemId: null, jumpToAlignment: null));
-    } catch (_) {
+    } catch (e) {
       PerformanceLogger().stop('Transactions Window Load Up');
-      emit(state.copyWith(status: TransactionStatus.failure));
+      emit(state.copyWith(error: e.toString()));
     }
   }
 
@@ -859,6 +861,7 @@ class TransactionsBloc extends Bloc<TransactionsEvent, TransactionsState> {
       emit(
         state.copyWith(
           status: TransactionStatus.success,
+          clearError: true,
           transactions: updatedList,
           startIndex: newStartIndex,
           hasMoreUp: true,
@@ -870,9 +873,9 @@ class TransactionsBloc extends Bloc<TransactionsEvent, TransactionsState> {
         ),
       );
       emit(state.copyWith(jumpToItemId: null, jumpToAlignment: null));
-    } catch (_) {
+    } catch (e) {
       PerformanceLogger().stop('Transactions Window Load Down');
-      emit(state.copyWith(status: TransactionStatus.failure));
+      emit(state.copyWith(error: e.toString()));
     }
   }
 
@@ -895,7 +898,7 @@ class TransactionsBloc extends Bloc<TransactionsEvent, TransactionsState> {
       await _transactionRepository.addTransaction(event.transaction);
       add(const InitialLoadTransactions());
     } catch (e) {
-      emit(state.copyWith(status: TransactionStatus.failure));
+      emit(state.copyWith(error: e.toString()));
     }
   }
 
@@ -907,7 +910,7 @@ class TransactionsBloc extends Bloc<TransactionsEvent, TransactionsState> {
       await _transactionRepository.updateTransaction(event.transaction);
       add(const InitialLoadTransactions());
     } catch (e) {
-      emit(state.copyWith(status: TransactionStatus.failure));
+      emit(state.copyWith(error: e.toString()));
     }
   }
 
@@ -920,17 +923,18 @@ class TransactionsBloc extends Bloc<TransactionsEvent, TransactionsState> {
           .firstWhereOrNull((t) => t.transaction.id == event.id)
           ?.transaction;
 
+      await _transactionRepository.deleteTransaction(event.id);
+
+      // Armed only once the row is actually gone. Emitting it before the await
+      // raised the "Deleted - Undo" bar even when the delete then threw, and
+      // Undo would have re-inserted a row that was never removed.
       if (txToDelete != null) {
-        debugPrint(
-          '[SnackBarDebug] TransactionsBloc: Setting recentlyDeletedTransactions (Single): ${txToDelete.description}',
-        );
         emit(state.copyWith(recentlyDeletedTransactions: [txToDelete]));
       }
 
-      await _transactionRepository.deleteTransaction(event.id);
       add(const InitialLoadTransactions());
     } catch (e) {
-      emit(state.copyWith(status: TransactionStatus.failure));
+      emit(state.copyWith(error: e.toString()));
     }
   }
 
@@ -944,25 +948,21 @@ class TransactionsBloc extends Bloc<TransactionsEvent, TransactionsState> {
           .map((t) => t.transaction)
           .toList();
 
-      if (txsToDelete.isNotEmpty) {
-        debugPrint(
-          '[SnackBarDebug] TransactionsBloc: Setting recentlyDeletedTransactions. Count: ${txsToDelete.length}',
-        );
-        emit(state.copyWith(recentlyDeletedTransactions: txsToDelete));
-      }
-
       await _transactionRepository.deleteMultipleTransactions(event.ids);
 
+      // Same ordering as the single delete: the undo payload is only offered
+      // for rows that were really removed.
       emit(
         state.copyWith(
           selectedTransactionIds: {},
           isSelectionModeActive: false,
+          recentlyDeletedTransactions: txsToDelete.isEmpty ? null : txsToDelete,
         ),
       );
 
       add(const InitialLoadTransactions());
     } catch (e) {
-      emit(state.copyWith(status: TransactionStatus.failure));
+      emit(state.copyWith(error: e.toString()));
     }
   }
 
@@ -983,7 +983,7 @@ class TransactionsBloc extends Bloc<TransactionsEvent, TransactionsState> {
         emit(state.copyWith(clearRecentlyDeletedTransactions: true));
         add(const InitialLoadTransactions());
       } catch (e) {
-        emit(state.copyWith(status: TransactionStatus.failure));
+        emit(state.copyWith(error: e.toString()));
       }
     }
   }
@@ -1015,7 +1015,7 @@ class TransactionsBloc extends Bloc<TransactionsEvent, TransactionsState> {
       );
       add(const InitialLoadTransactions());
     } catch (e) {
-      emit(state.copyWith(status: TransactionStatus.failure));
+      emit(state.copyWith(error: e.toString()));
     }
   }
 
@@ -1036,7 +1036,7 @@ class TransactionsBloc extends Bloc<TransactionsEvent, TransactionsState> {
       );
       add(const InitialLoadTransactions());
     } catch (e) {
-      emit(state.copyWith(status: TransactionStatus.failure));
+      emit(state.copyWith(error: e.toString()));
     }
   }
 

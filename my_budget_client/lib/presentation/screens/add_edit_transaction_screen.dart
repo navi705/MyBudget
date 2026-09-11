@@ -14,6 +14,7 @@ import 'package:my_budget_client/domain/entities/account.dart';
 import 'package:my_budget_client/domain/entities/category.dart';
 import 'package:my_budget_client/domain/entities/category_type.dart';
 import 'package:my_budget_client/domain/entities/currency.dart';
+import 'package:my_budget_client/domain/entities/exchange_rate.dart';
 import 'package:my_budget_client/domain/entities/icon_type.dart';
 import 'package:my_budget_client/domain/entities/style.dart';
 import 'package:my_budget_client/domain/entities/transaction.dart';
@@ -29,7 +30,9 @@ import 'package:my_budget_client/presentation/blocs/currency/currency_bloc.dart'
 import 'package:my_budget_client/presentation/blocs/styles/styles_bloc.dart';
 import 'package:my_budget_client/presentation/blocs/transactions/transactions_bloc.dart';
 import 'package:my_budget_client/presentation/widgets/add_account_dialog.dart';
+import 'package:my_budget_client/presentation/widgets/generic/app_state_view.dart';
 import 'package:my_budget_client/presentation/widgets/scaffold_with_escape_back.dart';
+import 'package:my_budget_client/presentation/widgets/unsaved_changes_guard.dart';
 import 'package:my_budget_client/presentation/widgets/screen_shortcuts.dart';
 import 'package:my_budget_client/presentation/widgets/currency_picker_dialog.dart';
 import 'package:my_budget_client/presentation/widgets/single_select_dialog.dart';
@@ -50,28 +53,54 @@ class AddEditTransactionScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // One event opens the form and reopens it after a failed load, so the retry
+    // cannot ask for anything other than what the screen was opened on.
+    final load = AddEditTransactionLoad(
+      transaction: transaction,
+      accountId: accountId,
+      isTransfer: isTransfer,
+    );
     return BlocProvider(
-      create: (context) =>
-          AddEditTransactionBloc(
-            transactionRepository: sl<TransactionRepository>(),
-            accountRepository: sl<AccountRepository>(),
-            categoryRepository: sl<CategoryRepository>(),
-            currencyRepository: sl<CurrencyRepository>(),
-            settingsRepository: sl<SettingsRepository>(),
-            assetRepository: sl<AssetRepository>(),
-          )..add(
-            AddEditTransactionLoad(
-              transaction: transaction,
-              accountId: accountId,
-              isTransfer: isTransfer,
-            ),
-          ),
-      child: _AddEditTransactionView(),
+      create: (context) => AddEditTransactionBloc(
+        transactionRepository: sl<TransactionRepository>(),
+        accountRepository: sl<AccountRepository>(),
+        categoryRepository: sl<CategoryRepository>(),
+        currencyRepository: sl<CurrencyRepository>(),
+        settingsRepository: sl<SettingsRepository>(),
+        assetRepository: sl<AssetRepository>(),
+      )..add(load),
+      child: _AddEditTransactionView(load: load),
     );
   }
 }
 
+/// Everything on the form the user can change.
+///
+/// Compared as a whole against the same reading taken when the form finished
+/// loading, which is what tells an edited form from an untouched one. The rest
+/// of the state - the account and category lists, the rates, the status - moves
+/// on its own and would report an edit nobody made.
+typedef _FormSnapshot = ({
+  String description,
+  String amount,
+  String fee,
+  String totalValue,
+  String? accountId,
+  String? linkedAccountId,
+  String? categoryId,
+  String? currencyCode,
+  DateTime? date,
+  String manualExchangeRate,
+  AssetAction assetAction,
+  bool isTransferMode,
+});
+
 class _AddEditTransactionView extends StatefulWidget {
+  const _AddEditTransactionView({required this.load});
+
+  /// The load the screen opened on, re-sent by the retry button.
+  final AddEditTransactionLoad load;
+
   @override
   __AddEditTransactionViewState createState() =>
       __AddEditTransactionViewState();
@@ -94,6 +123,13 @@ class __AddEditTransactionViewState extends State<_AddEditTransactionView> {
   /// is taken once and not again on every state the listener sees.
   bool _amountFocusSettled = false;
 
+  /// The form as it stood once the load had landed, or null until it has.
+  ///
+  /// Leaving before that has nothing to lose, and a snapshot taken earlier
+  /// would be of the empty state the load then fills in - every form would
+  /// look edited the moment it opened.
+  _FormSnapshot? _pristine;
+
   @override
   void initState() {
     super.initState();
@@ -106,7 +142,9 @@ class __AddEditTransactionViewState extends State<_AddEditTransactionView> {
     // listener below never sees the transition.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _focusAmountIfNew(context.read<AddEditTransactionBloc>().state);
+      final state = context.read<AddEditTransactionBloc>().state;
+      _rememberPristine(state);
+      _focusAmountIfNew(state);
     });
   }
 
@@ -136,6 +174,39 @@ class __AddEditTransactionViewState extends State<_AddEditTransactionView> {
     });
   }
 
+  _FormSnapshot _snapshot(AddEditTransactionState state) => (
+    description: state.description,
+    amount: state.amount,
+    fee: state.fee,
+    totalValue: state.totalValue,
+    accountId: state.selectedAccount?.id,
+    linkedAccountId: state.linkedAccount?.id,
+    categoryId: state.selectedCategory?.id,
+    currencyCode: state.selectedCurrency?.code,
+    date: state.date,
+    manualExchangeRate: state.manualExchangeRate,
+    assetAction: state.assetAction,
+    isTransferMode: state.isTransferMode,
+  );
+
+  /// Records the loaded form, once.
+  void _rememberPristine(AddEditTransactionState state) {
+    if (_pristine != null) return;
+    if (state.status != AddEditTransactionStatus.success) return;
+    _pristine = _snapshot(state);
+  }
+
+  /// Whether the form holds something no save has taken.
+  bool _hasUnsavedChanges() {
+    final pristine = _pristine;
+    if (pristine == null) return false;
+    final state = context.read<AddEditTransactionBloc>().state;
+    // A save in flight is on its way out already, and the one that landed pops
+    // the screen itself - neither is an edit anybody is about to lose.
+    if (state.isSaving || state.isSaveSuccess) return false;
+    return _snapshot(state) != pristine;
+  }
+
   @override
   void dispose() {
     _amountFocusNode.dispose();
@@ -157,6 +228,7 @@ class __AddEditTransactionViewState extends State<_AddEditTransactionView> {
       child: EscapeBackHandler(
         child: BlocListener<AddEditTransactionBloc, AddEditTransactionState>(
           listener: (context, state) {
+            _rememberPristine(state);
             _focusAmountIfNew(state);
             if (state.isSaveSuccess) {
               context.pop();
@@ -247,182 +319,195 @@ class __AddEditTransactionViewState extends State<_AddEditTransactionView> {
               _totalValueController.text = state.totalValue;
             }
           },
-          child: Scaffold(
-            // The body is a plain SingleChildScrollView, so the viewport has to
-            // shrink with the keyboard. With `false` the viewport kept the full
-            // screen height, the max scroll extent ignored the inset and the last
-            // ~300dp (Date field, Save button) stayed parked under the keyboard
-            // with no way to scroll to it.
-            resizeToAvoidBottomInset: true,
-            appBar: AppBar(
-              title:
-                  BlocBuilder<AddEditTransactionBloc, AddEditTransactionState>(
-                    builder: (context, state) {
-                      final l10n = context.l10n;
-                      return Text(
-                        state.isTransferMode
-                            ? (state.isEditing
-                                  ? l10n.editTransferTitle
-                                  : l10n.newTransferTitle)
-                            : (state.isEditing
-                                  ? l10n.editTransactionTitle
-                                  : l10n.addTransactionTitle),
-                      );
-                    },
-                  ),
-            ),
-            body: BlocBuilder<AddEditTransactionBloc, AddEditTransactionState>(
-              builder: (context, state) {
-                if (state.status == AddEditTransactionStatus.loading) {
-                  return const Center(child: CircularProgressIndicator());
-                } else if (state.status == AddEditTransactionStatus.failure) {
-                  return Center(child: Text(context.l10n.failedToLoadData));
-                }
+          child: UnsavedChangesGuard(
+            hasChanges: _hasUnsavedChanges,
+            child: Scaffold(
+              // The body is a plain SingleChildScrollView, so the viewport has to
+              // shrink with the keyboard. With `false` the viewport kept the full
+              // screen height, the max scroll extent ignored the inset and the last
+              // ~300dp (Date field, Save button) stayed parked under the keyboard
+              // with no way to scroll to it.
+              resizeToAvoidBottomInset: true,
+              appBar: AppBar(
+                title:
+                    BlocBuilder<
+                      AddEditTransactionBloc,
+                      AddEditTransactionState
+                    >(
+                      builder: (context, state) {
+                        final l10n = context.l10n;
+                        return Text(
+                          state.isTransferMode
+                              ? (state.isEditing
+                                    ? l10n.editTransferTitle
+                                    : l10n.newTransferTitle)
+                              : (state.isEditing
+                                    ? l10n.editTransactionTitle
+                                    : l10n.addTransactionTitle),
+                        );
+                      },
+                    ),
+              ),
+              body: BlocBuilder<AddEditTransactionBloc, AddEditTransactionState>(
+                builder: (context, state) {
+                  if (state.status == AddEditTransactionStatus.loading) {
+                    return const Center(child: CircularProgressIndicator());
+                  } else if (state.status == AddEditTransactionStatus.failure) {
+                    return AppStateView.error(
+                      message: context.l10n.failedToLoadData,
+                      onRetry: () => context.read<AddEditTransactionBloc>().add(
+                        widget.load,
+                      ),
+                    );
+                  }
 
-                // The scrim is the outer layer, the 600dp column the inner one.
-                // Nested the other way round it dimmed only the form's own
-                // width: on a 1440px window 800px of the screen stayed lit and
-                // interactive while the save was in flight.
-                return Stack(
-                  children: [
-                    Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 600),
-                        child: RepaintBoundary(
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.all(16.0),
-                            child: Form(
-                              key: _formKey,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  const _EntryModeSelector(),
-                                  state.isAssetTransaction
-                                      ? Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.stretch,
-                                          children: [
-                                            const _AccountField(),
-                                            const SizedBox(height: 16),
-                                            const _AssetActionToggle(),
-                                            const SizedBox(height: 16),
-                                            Row(
-                                              children: [
-                                                Expanded(
-                                                  child: _AmountField(
-                                                    controller:
-                                                        _amountController,
-                                                    label: context
-                                                        .l10n
-                                                        .quantityFormLabel,
+                  // The scrim is the outer layer, the 600dp column the inner one.
+                  // Nested the other way round it dimmed only the form's own
+                  // width: on a 1440px window 800px of the screen stayed lit and
+                  // interactive while the save was in flight.
+                  return Stack(
+                    children: [
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 600),
+                          child: RepaintBoundary(
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.all(16.0),
+                              child: Form(
+                                key: _formKey,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    const _EntryModeSelector(),
+                                    state.isAssetTransaction
+                                        ? Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: [
+                                              const _AccountField(),
+                                              const SizedBox(height: 16),
+                                              const _AssetActionToggle(),
+                                              const SizedBox(height: 16),
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: _AmountField(
+                                                      controller:
+                                                          _amountController,
+                                                      label: context
+                                                          .l10n
+                                                          .quantityFormLabel,
+                                                    ),
                                                   ),
-                                                ),
-                                                const SizedBox(width: 16),
-                                                Expanded(
-                                                  child: _TotalValueField(
-                                                    controller:
-                                                        _totalValueController,
+                                                  const SizedBox(width: 16),
+                                                  Expanded(
+                                                    child: _TotalValueField(
+                                                      controller:
+                                                          _totalValueController,
+                                                    ),
                                                   ),
-                                                ),
+                                                ],
+                                              ),
+                                              const _AssetPriceDisplay(),
+                                              const SizedBox(height: 16),
+                                              const _LinkedAccountField(),
+                                              const SizedBox(height: 16),
+                                              const _DateField(),
+                                              const SizedBox(height: 16),
+                                              _DescriptionField(
+                                                controller:
+                                                    _descriptionController,
+                                              ),
+                                              const SizedBox(height: 16),
+                                              _FeeField(
+                                                controller: _feeController,
+                                              ),
+                                              const Divider(),
+                                              if (state.isForeignCurrency) ...[
+                                                const _ExchangeRateSection(),
+                                                const SizedBox(height: 16),
                                               ],
-                                            ),
-                                            const _AssetPriceDisplay(),
-                                            const SizedBox(height: 16),
-                                            const _LinkedAccountField(),
-                                            const SizedBox(height: 16),
-                                            const _DateField(),
-                                            const SizedBox(height: 16),
-                                            _DescriptionField(
-                                              controller:
-                                                  _descriptionController,
-                                            ),
-                                            const SizedBox(height: 16),
-                                            _FeeField(
-                                              controller: _feeController,
-                                            ),
-                                            const Divider(),
-                                            if (state.isForeignCurrency) ...[
-                                              const _ExchangeRateSection(),
-                                              const SizedBox(height: 16),
+                                              const SizedBox(height: 32),
+                                              _SaveButton(formKey: _formKey),
                                             ],
-                                            const SizedBox(height: 32),
-                                            _SaveButton(formKey: _formKey),
-                                          ],
-                                        )
-                                      : state.isTransferMode
-                                      ? _TransferForm(
-                                          formKey: _formKey,
-                                          amountController: _amountController,
-                                          descriptionController:
-                                              _descriptionController,
-                                        )
-                                      // Asked in the order the user has the
-                                      // answers: the number they are looking at,
-                                      // then where it came from and what it was
-                                      // for. Description led the form and Amount
-                                      // came second, so every entry opened on an
-                                      // optional prose field - a keyboard over the
-                                      // form on a phone - and the number, the
-                                      // account and the category were spread over
-                                      // three screens with the exchange-rate card
-                                      // in the middle of them. Description is
-                                      // optional, so it now sits where optional
-                                      // things belong.
-                                      : Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            _AmountField(
-                                              controller: _amountController,
-                                              focusNode: _amountFocusNode,
-                                            ),
-                                            const SizedBox(height: 16),
-                                            _AccountField(
-                                              label: context.l10n.accountLabel,
-                                            ),
-                                            const SizedBox(height: 16),
-                                            const _CategoryField(),
-                                            const SizedBox(height: 16),
-                                            const _CurrencyField(),
-                                            // The rate and the converted total are
-                                            // consequences of the currency above
-                                            // them, and only appear when it differs
-                                            // from the account's.
-                                            if (state.isForeignCurrency) ...[
+                                          )
+                                        : state.isTransferMode
+                                        ? _TransferForm(
+                                            formKey: _formKey,
+                                            amountController: _amountController,
+                                            descriptionController:
+                                                _descriptionController,
+                                          )
+                                        // Asked in the order the user has the
+                                        // answers: the number they are looking at,
+                                        // then where it came from and what it was
+                                        // for. Description led the form and Amount
+                                        // came second, so every entry opened on an
+                                        // optional prose field - a keyboard over the
+                                        // form on a phone - and the number, the
+                                        // account and the category were spread over
+                                        // three screens with the exchange-rate card
+                                        // in the middle of them. Description is
+                                        // optional, so it now sits where optional
+                                        // things belong.
+                                        : Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              _AmountField(
+                                                controller: _amountController,
+                                                focusNode: _amountFocusNode,
+                                              ),
                                               const SizedBox(height: 16),
-                                              const _ExchangeRateSection(),
+                                              _AccountField(
+                                                label:
+                                                    context.l10n.accountLabel,
+                                              ),
+                                              const SizedBox(height: 16),
+                                              const _CategoryField(),
+                                              const SizedBox(height: 16),
+                                              const _CurrencyField(),
+                                              // The rate and the converted total are
+                                              // consequences of the currency above
+                                              // them, and only appear when it differs
+                                              // from the account's.
+                                              if (state.isForeignCurrency) ...[
+                                                const SizedBox(height: 16),
+                                                const _ExchangeRateSection(),
+                                              ],
+                                              const _ConvertedAmountDisplay(),
+                                              const SizedBox(height: 16),
+                                              const _DateField(),
+                                              const SizedBox(height: 16),
+                                              _DescriptionField(
+                                                controller:
+                                                    _descriptionController,
+                                              ),
+                                              const SizedBox(height: 32),
+                                              _SaveButton(formKey: _formKey),
                                             ],
-                                            const _ConvertedAmountDisplay(),
-                                            const SizedBox(height: 16),
-                                            const _DateField(),
-                                            const SizedBox(height: 16),
-                                            _DescriptionField(
-                                              controller:
-                                                  _descriptionController,
-                                            ),
-                                            const SizedBox(height: 32),
-                                            _SaveButton(formKey: _formKey),
-                                          ],
-                                        ),
-                                ],
+                                          ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    if (state.isSaving)
-                      Positioned.fill(
-                        child: Container(
-                          color: Colors.black.withAlpha(128),
-                          child: const Center(
-                            child: CircularProgressIndicator(),
+                      if (state.isSaving)
+                        Positioned.fill(
+                          child: Container(
+                            color: Colors.black.withAlpha(128),
+                            child: const Center(
+                              child: CircularProgressIndicator(),
+                            ),
                           ),
                         ),
-                      ),
-                  ],
-                );
-              },
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -977,7 +1062,17 @@ class _AccountTile extends StatelessWidget {
           children: [
             BudgetIcon(style: finalStyle, radius: 15),
             const SizedBox(width: 10),
-            Text(account.name),
+            // Loose, and ellipsized: the picker row is as wide as the dialog
+            // and no wider, so a bare Text here overflowed the row for any
+            // account named at length - which an SMS-imported account
+            // usually is. The category picker below already does this.
+            Expanded(
+              child: Text(
+                account.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ],
         );
       },
@@ -1526,13 +1621,10 @@ class _ExchangeRateSectionState extends State<_ExchangeRateSection> {
                         style: TextButton.styleFrom(
                           foregroundColor: Theme.of(context).colorScheme.error,
                         ),
-                        onPressed: () {
-                          context.read<AddEditTransactionBloc>().add(
-                            AddEditTransactionDeletePreset(
-                              state.editingExchangeRate!,
-                            ),
-                          );
-                        },
+                        onPressed: () => _confirmDeletePreset(
+                          context,
+                          state.editingExchangeRate!,
+                        ),
                       ),
 
                     if (state.editingExchangeRate != null &&
@@ -1581,6 +1673,34 @@ class _ExchangeRateSectionState extends State<_ExchangeRateSection> {
             child: Padding(padding: const EdgeInsets.all(16.0), child: content),
           );
         },
+      ),
+    );
+  }
+
+  void _confirmDeletePreset(BuildContext context, ExchangeRateDomain rate) {
+    DialogUtils.showAppDialog(
+      context: context,
+      child: AlertDialog(
+        title: Text(context.l10n.exchDeletePresetTitle),
+        content: Text(context.l10n.exchDeletePresetMessage(rate.preset)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.l10n.cancelButton),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              context.read<AddEditTransactionBloc>().add(
+                AddEditTransactionDeletePreset(rate),
+              );
+            },
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: Text(context.l10n.deleteButton),
+          ),
+        ],
       ),
     );
   }

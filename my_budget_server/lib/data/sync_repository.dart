@@ -189,6 +189,29 @@ class SyncRepository {
 
   SyncRepository(this._dbClient);
 
+  /// Cached copy of [datasetId].
+  String? _datasetId;
+
+  /// Which body of data this server holds - see `_ensureDatasetId`.
+  ///
+  /// Written once at startup and unchanged for the life of the process, so it
+  /// is read once and then remembered: it rides on every pull response and a
+  /// query per pull would buy nothing.
+  ///
+  /// Null only for a server whose schema init has not run, which no served
+  /// request can be behind.
+  Future<String?> datasetId() async {
+    final cached = _datasetId;
+    if (cached != null) return cached;
+
+    final result = await _dbClient.pool.execute(
+      Sql.named('SELECT value FROM sync_meta WHERE key = @key'),
+      parameters: {'key': DatabaseClient.datasetIdKey},
+    );
+    if (result.isEmpty) return null;
+    return _datasetId = result.first[0]! as String;
+  }
+
   /// Arbitrary constant identifying the push lock. Any value works as long as
   /// every push uses the same one and nothing else in the database picks it.
   static const int _pushLockId = 795118301;
@@ -757,8 +780,12 @@ class SyncRepository {
   /// its peers had already passed, permanently and silently. `lastTimestamp` in
   /// the returned record is likewise the cursor to send back next time - the
   /// name is kept only because it is the wire field clients already read.
-  Future<({Map<String, List<Map<String, dynamic>>> changes, int lastTimestamp, bool hasMore})>
-      getChanges(int lastSync, {int limit = 5000}) async {
+  Future<
+      ({
+        Map<String, List<Map<String, dynamic>>> changes,
+        int lastTimestamp,
+        bool hasMore
+      })> getChanges(int lastSync, {int limit = 5000}) async {
     final changes = <String, List<Map<String, dynamic>>>{};
     int maxSeq = lastSync;
 

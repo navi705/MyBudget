@@ -37,7 +37,10 @@ class _AppWrapperState extends State<AppWrapper> {
   void initState() {
     super.initState();
     _initialize();
-    // Pause and detach are deliberately NOT the same handler any more.
+    // Resume, pause and detach are three different jobs.
+    //
+    // Resume means the user has come back and the screen they are looking at
+    // may be out of date; see _onAppResumed for why nothing else notices.
     //
     // Pause means "the user switched away" — the process is still alive, the
     // services keep running, and there is time for a real sync. Detach means
@@ -46,6 +49,7 @@ class _AppWrapperState extends State<AppWrapper> {
     // there (a pull, then sixteen table pushes over the network) could never
     // finish, and it held the shutdown open while it tried.
     _lifecycleListener = AppLifecycleListener(
+      onResume: _onAppResumed,
       onPause: _onAppPaused,
       onDetach: _onAppDetached,
     );
@@ -83,6 +87,40 @@ class _AppWrapperState extends State<AppWrapper> {
         }),
       );
     }
+  }
+
+  /// The user has come back to the app.
+  ///
+  /// While the app is in the background the platform freezes its isolate: the
+  /// five-minute fallback timer does not tick, and the WebSocket the server
+  /// rings to announce someone else's change is dropped without the close
+  /// event necessarily arriving before the freeze. Nothing in the app was
+  /// watching for the way back, so a user returning to a stale screen had two
+  /// options - wait out the first timer tick, or press Sync by hand. Pressing
+  /// it by hand is what they did, which is the whole reason this exists.
+  ///
+  /// Every part of the re-arm is idempotent and cheap: [initAutoSync] returns
+  /// immediately while its listener and timer are still installed,
+  /// [initWebSocket] skips a socket that is already up, and a sync cycle with
+  /// nothing to say is one conditional pull. It also covers the case the
+  /// service cannot recover from on its own - [ServerSyncService.stop] clears
+  /// the auto-sync flag and nothing else ever sets it again, so a session that
+  /// hit a transient stop stayed manual until the app was restarted.
+  void _onAppResumed() {
+    debugPrint('[SYNC_DEBUG] App resumed, re-arming sync...');
+
+    if (!sl.isRegistered<ServerSyncService>()) return;
+    final service = sl<ServerSyncService>();
+
+    unawaited(
+      Future(() async {
+        await service.initAutoSync();
+        await service.initWebSocket();
+        await service.sync();
+      }).catchError((Object e) {
+        debugPrint('[SYNC_DEBUG] Server sync on resume failed: $e');
+      }),
+    );
   }
 
   void _onAppPaused() {

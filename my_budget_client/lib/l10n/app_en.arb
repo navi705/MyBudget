@@ -61,6 +61,7 @@
     "contextMenuSelectAll": "Select All",
     "contextMenuDeselectAll": "Deselect All",
     "contextMenuAddTransaction": "Add Transaction",
+    "contextMenuShowTransactions": "Show Transactions",
     "addTransactionDescription": "Create a new transaction",
     "contextMenuTransfer": "Transfer",
     "contextMenuEdit": "Edit",
@@ -289,6 +290,20 @@
     "testConnectionButton": "Test Connection",
     "editCustomSourceTitle": "Edit Custom Source",
     "addCustomSourceTitle": "Add Custom Source",
+    "deleteCustomSourceTitle": "Delete Custom Source?",
+    "@deleteCustomSourceTitle": {
+        "description": "Title of the confirmation dialog shown before deleting a custom API data source"
+    },
+    "deleteCustomSourceMessage": "Are you sure you want to delete {name}?",
+    "@deleteCustomSourceMessage": {
+        "description": "Body of the confirmation dialog before deleting a custom API data source, naming the source being removed",
+        "placeholders": {
+            "name": {
+                "type": "String",
+                "example": "My Home Server"
+            }
+        }
+    },
     "addressFormatsHelp": "Address Formats:\n• 192.168.1.10 (IP)\n• localhost or api.my.com\n• http://myserver.com",
     "customSourceNameHint": "My Home Server",
     "@customSourceNameHint": {
@@ -499,11 +514,17 @@
     "inflationPresets": "Presets",
     "deleteCategoryConfirmTitle": "Delete {name}?",
     "deleteCategoryMessage": "This category has associated transactions. What would you like to do?",
+    "deleteCategoriesMessage": "These categories have associated transactions. What would you like to do?",
     "deleteCategoryReassign": "Reassign transactions to another category",
     "deleteCategoryNewCategory": "New Category",
     "deleteCategoryDeleteAll": "Delete all associated transactions",
     "deleteAccountConfirmTitle": "Delete {name}?",
     "deleteAccountMessage": "This account may have associated transactions. What would you like to do?",
+    "deleteAccountsMessage": "These accounts may have associated transactions. What would you like to do?",
+    "unsavedChangesTitle": "Discard changes?",
+    "unsavedChangesMessage": "This form has changes that have not been saved. Leaving now loses them.",
+    "keepEditingButton": "Keep editing",
+    "discardChangesButton": "Discard",
     "deleteAccountReassign": "Reassign transactions to another account",
     "deleteAccountNewAccount": "New Account",
     "deleteAccountDeleteAll": "Delete all associated transactions",
@@ -569,6 +590,7 @@
     "hkActionDashboardTab1": "Calendar Tab",
     "hkActionDashboardTab2": "Categories Tab",
     "hkActionDashboardTab3": "Balance Tab",
+    "hkActionDashboardTab4": "Forecast Tab",
     "hkActionDataTab1": "Exchange Rates",
     "hkActionDataTab2": "Inflation",
     "hkActionDataTab3": "Assets",
@@ -643,6 +665,36 @@
     "smsKeywordHint": "e.g., Grocery, Netflix",
     "smsKeywordHelper": "Case-insensitive substring to match in SMS body",
     "smsSelectCategoryHint": "Select category",
+    "smsDeletePresetTitle": "Delete Preset?",
+    "@smsDeletePresetTitle": {
+        "description": "Title of the confirmation dialog shown before deleting a user-built SMS preset"
+    },
+    "smsDeletePresetMessage": "Delete {name} and all its rules and keywords?",
+    "@smsDeletePresetMessage": {
+        "description": "Body of the confirmation dialog before deleting an SMS preset, naming the preset being removed along with the rules and keywords deleted with it",
+        "placeholders": {
+            "name": {
+                "type": "String",
+                "example": "My Bank"
+            }
+        }
+    },
+    "smsDeleteRuleTitle": "Delete Rule?",
+    "@smsDeleteRuleTitle": {
+        "description": "Title of the confirmation dialog shown before removing a parsing rule from an SMS preset being edited"
+    },
+    "smsDeleteRuleMessage": "Are you sure you want to delete this rule?",
+    "@smsDeleteRuleMessage": {
+        "description": "Body of the confirmation dialog before removing a parsing rule from an SMS preset being edited"
+    },
+    "smsDeleteKeywordTitle": "Delete Keyword?",
+    "@smsDeleteKeywordTitle": {
+        "description": "Title of the confirmation dialog shown before removing a category keyword rule from an SMS preset being edited"
+    },
+    "smsDeleteKeywordMessage": "Are you sure you want to delete this keyword?",
+    "@smsDeleteKeywordMessage": {
+        "description": "Body of the confirmation dialog before removing a category keyword rule from an SMS preset being edited"
+    },
     "dshSelectDateDescription": "Open calendar to pick a specific date or range",
     "dshCurrencyDescription": "Select the primary currency for display",
     "dshChangeViewTooltip": "Change View",
@@ -696,6 +748,20 @@
     "exchDeleteConfirmMessage": "Are you sure you want to delete {count} exchange rates?",
     "exchUpdatePresetTitle": "Update Preset",
     "exchUpdatePresetMessage": "Enter the new preset ID for the selected items:",
+    "exchDeletePresetTitle": "Delete Preset?",
+    "@exchDeletePresetTitle": {
+        "description": "Title of the confirmation dialog shown before deleting a global exchange-rate preset from inside the transaction form"
+    },
+    "exchDeletePresetMessage": "Delete preset {preset}? It will be removed everywhere it's used, not just from this transaction.",
+    "@exchDeletePresetMessage": {
+        "description": "Body of the confirmation dialog before deleting a global exchange-rate preset from inside the transaction form, warning the deletion is not scoped to the transaction currently being edited",
+        "placeholders": {
+            "preset": {
+                "type": "int",
+                "example": "2"
+            }
+        }
+    },
     "dashboardUnconvertibleCurrencies": "{currencies} could not be converted and are not included in the total",
     "@dashboardUnconvertibleCurrencies": {
         "description": "Warning shown beside dashboard totals when some currencies had no exchange rate path to the selected currency, so their amounts were left out",
@@ -1010,5 +1076,25 @@
     "removeFavoriteCurrencyTooltip": "Remove from favorites",
     "@removeFavoriteCurrencyTooltip": {
         "description": "Tooltip on the filled star beside a currency in the picker"
-    }
+    },
+    "dashboardForecastTab": "Forecast",
+    "dashboardForecastTooltip": "Balance Forecast",
+    "dashboardForecastDescription": "Project the balance from its own trend",
+    "forecastModelLinear": "Linear",
+    "forecastModelCompound": "Compound",
+    "forecastCompoundUnavailable": "Compound growth needs a balance that never touched zero",
+    "forecastCompoundContributions": "Compound growth needs a balance that earns; this one grows by what you pay in",
+    "forecastNotEnoughHistory": "Not enough history to fit a trend",
+    "forecastNotEnoughHistoryHint": "A few months of recorded transactions and this fills in.",
+    "forecastHorizon1Year": "In 1 year",
+    "forecastHorizon5Years": "In 5 years",
+    "forecastHorizon10Years": "In 10 years",
+    "forecastPerMonthLabel": "Per month",
+    "forecastFitLabel": "Fit",
+    "forecastHistoryLabel": "History",
+    "forecastHistoryMonths": "{months} months",
+    "forecastWeakFit": "The balance moves too irregularly for this trend to say much. Read the figures above as a range, not a number.",
+    "forecastLegendHistory": "History",
+    "forecastLegendTrend": "Trend",
+    "forecastLegendRange": "Range"
 }

@@ -181,7 +181,7 @@ class _ThemeSettingsScreenState extends State<ThemeSettingsScreen> {
               decoration: BoxDecoration(
                 color: color,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.white24),
+                border: Border.all(color: Theme.of(context).colorScheme.outline),
               ),
             ),
           ),
@@ -472,7 +472,10 @@ class _ThemeSettingsScreenState extends State<ThemeSettingsScreen> {
                         _update(context, clearBackgroundImage: true);
                       }
                     },
-                    icon: const Icon(Icons.delete, color: Colors.redAccent),
+                    icon: Icon(
+                      Icons.delete,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 ],
               ],
@@ -760,10 +763,10 @@ class _PresetsSectionState extends State<_PresetsSection> {
                               top: 4,
                               end: 4,
                               child: IconButton(
-                                icon: const Icon(
+                                icon: Icon(
                                   Icons.delete,
                                   size: 18,
-                                  color: Colors.redAccent,
+                                  color: Theme.of(context).colorScheme.error,
                                 ),
                                 tooltip: context.l10n.deleteButton,
                                 onPressed: () async {

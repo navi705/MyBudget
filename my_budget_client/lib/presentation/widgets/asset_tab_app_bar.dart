@@ -274,7 +274,7 @@ void showAssetDeleteConfirmation(
           },
           child: Text(
             l10n.deleteButton,
-            style: const TextStyle(color: Colors.red),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ),
       ],

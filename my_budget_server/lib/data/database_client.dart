@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:postgres/postgres.dart';
+import 'package:uuid/uuid.dart';
 
 class DatabaseClient {
   late final Pool<dynamic> _pool;
@@ -364,6 +365,8 @@ class DatabaseClient {
 
       await _ensureServerSeq();
 
+      await _ensureDatasetId();
+
       print('[DB] Schema initialization completed successfully.');
     } catch (e, stack) {
       print('[DB] CRITICAL ERROR during schema initialization: $e');
@@ -371,6 +374,9 @@ class DatabaseClient {
       rethrow;
     }
   }
+
+  /// Where [_ensureDatasetId] keeps the id, inside `sync_meta`.
+  static const String datasetIdKey = 'dataset_id';
 
   /// Every table a client can pull from, in no particular order.
   static const List<String> syncedTables = [
@@ -392,6 +398,56 @@ class DatabaseClient {
     'api_settings',
   ];
 
+  /// Names the body of data this server currently holds.
+  ///
+  /// `server_seq` tells a device how far it has read. It cannot tell it that
+  /// what it read has since been thrown away: replace the server's data and
+  /// every client still sits at a cursor above everything that is left, owes
+  /// nothing and pulls nothing. The budget then lives only on the phones, and
+  /// the server stays empty until somebody presses a button by hand - which
+  /// is not synchronisation, it is a person remembering to do it.
+  ///
+  /// A client that remembers this id can tell "nothing new" apart from "not
+  /// the same contents any more" and re-upload on its own. The id is issued
+  /// fresh whenever every synced table is empty, which is the state a wipe
+  /// leaves behind and the state a new server starts in, and is left alone
+  /// while there is anything here to lose.
+  Future<void> _ensureDatasetId() async {
+    await _pool.execute('''
+      CREATE TABLE IF NOT EXISTS sync_meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+    ''');
+
+    final id = const Uuid().v4();
+
+    // Seeding, for a server that has no id at all: a fresh database, or the
+    // first boot after this table was added to one already in use. A database
+    // that carries an id keeps it.
+    await _pool.execute(
+      r'INSERT INTO sync_meta (key, value) VALUES ($1, $2) '
+      'ON CONFLICT (key) DO NOTHING',
+      parameters: [datasetIdKey, id],
+    );
+
+    // And the reissue, as one statement rather than a read followed by a
+    // decision: whether to rotate is a fact about the data, and asking in SQL
+    // means nothing can change between the asking and the writing.
+    //
+    // One surviving row anywhere is enough to leave the id alone. Each branch
+    // is parenthesised and capped, so this stays a handful of index probes
+    // rather than a count of a rates table holding a third of a million rows.
+    final probe = syncedTables
+        .map((table) => '(SELECT 1 FROM $table LIMIT 1)')
+        .join(' UNION ALL ');
+    await _pool.execute(
+      r'INSERT INTO sync_meta (key, value) SELECT $1, $2 '
+      'WHERE NOT EXISTS ($probe) '
+      'ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value',
+      parameters: [datasetIdKey, id],
+    );
+  }
 
   /// Widens every 32-bit float column on a synced table to 64 bits.
   ///
@@ -478,7 +534,8 @@ class DatabaseClient {
         "UPDATE $table SET server_seq = nextval('sync_seq') "
         'WHERE server_seq IS NULL',
       );
-      await _pool.execute('DROP TRIGGER IF EXISTS ${table}_server_seq ON $table');
+      await _pool
+          .execute('DROP TRIGGER IF EXISTS ${table}_server_seq ON $table');
       await _pool.execute('''
         CREATE TRIGGER ${table}_server_seq
         BEFORE INSERT OR UPDATE ON $table

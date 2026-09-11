@@ -28,7 +28,11 @@ class EscapeBackHandler extends StatelessWidget {
               if (onBack != null) {
                 onBack!();
               } else if (context.canPop()) {
-                context.pop();
+                // Through the navigator rather than `context.pop()`, so a
+                // screen that guards its route with a `PopScope` - a form
+                // holding unsaved edits - is asked first. A direct pop never
+                // reaches the guard: `PopScope` only sees `maybePop`.
+                Navigator.maybePop(context);
               }
             },
           },

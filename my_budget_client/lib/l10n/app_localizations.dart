@@ -477,6 +477,12 @@ abstract class AppLocalizations {
   /// **'Add Transaction'**
   String get contextMenuAddTransaction;
 
+  /// No description provided for @contextMenuShowTransactions.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Transactions'**
+  String get contextMenuShowTransactions;
+
   /// No description provided for @addTransactionDescription.
   ///
   /// In en, this message translates to:
@@ -1676,6 +1682,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add Custom Source'**
   String get addCustomSourceTitle;
+
+  /// Title of the confirmation dialog shown before deleting a custom API data source
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Custom Source?'**
+  String get deleteCustomSourceTitle;
+
+  /// Body of the confirmation dialog before deleting a custom API data source, naming the source being removed
+  ///
+  /// In en, this message translates to:
+  /// **'Are you sure you want to delete {name}?'**
+  String deleteCustomSourceMessage(String name);
 
   /// No description provided for @addressFormatsHelp.
   ///
@@ -2919,6 +2937,12 @@ abstract class AppLocalizations {
   /// **'This category has associated transactions. What would you like to do?'**
   String get deleteCategoryMessage;
 
+  /// No description provided for @deleteCategoriesMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'These categories have associated transactions. What would you like to do?'**
+  String get deleteCategoriesMessage;
+
   /// No description provided for @deleteCategoryReassign.
   ///
   /// In en, this message translates to:
@@ -2948,6 +2972,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This account may have associated transactions. What would you like to do?'**
   String get deleteAccountMessage;
+
+  /// No description provided for @deleteAccountsMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'These accounts may have associated transactions. What would you like to do?'**
+  String get deleteAccountsMessage;
+
+  /// No description provided for @unsavedChangesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard changes?'**
+  String get unsavedChangesTitle;
+
+  /// No description provided for @unsavedChangesMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This form has changes that have not been saved. Leaving now loses them.'**
+  String get unsavedChangesMessage;
+
+  /// No description provided for @keepEditingButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get keepEditingButton;
+
+  /// No description provided for @discardChangesButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get discardChangesButton;
 
   /// No description provided for @deleteAccountReassign.
   ///
@@ -3338,6 +3392,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Balance Tab'**
   String get hkActionDashboardTab3;
+
+  /// No description provided for @hkActionDashboardTab4.
+  ///
+  /// In en, this message translates to:
+  /// **'Forecast Tab'**
+  String get hkActionDashboardTab4;
 
   /// No description provided for @hkActionDataTab1.
   ///
@@ -3783,6 +3843,42 @@ abstract class AppLocalizations {
   /// **'Select category'**
   String get smsSelectCategoryHint;
 
+  /// Title of the confirmation dialog shown before deleting a user-built SMS preset
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Preset?'**
+  String get smsDeletePresetTitle;
+
+  /// Body of the confirmation dialog before deleting an SMS preset, naming the preset being removed along with the rules and keywords deleted with it
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {name} and all its rules and keywords?'**
+  String smsDeletePresetMessage(String name);
+
+  /// Title of the confirmation dialog shown before removing a parsing rule from an SMS preset being edited
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Rule?'**
+  String get smsDeleteRuleTitle;
+
+  /// Body of the confirmation dialog before removing a parsing rule from an SMS preset being edited
+  ///
+  /// In en, this message translates to:
+  /// **'Are you sure you want to delete this rule?'**
+  String get smsDeleteRuleMessage;
+
+  /// Title of the confirmation dialog shown before removing a category keyword rule from an SMS preset being edited
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Keyword?'**
+  String get smsDeleteKeywordTitle;
+
+  /// Body of the confirmation dialog before removing a category keyword rule from an SMS preset being edited
+  ///
+  /// In en, this message translates to:
+  /// **'Are you sure you want to delete this keyword?'**
+  String get smsDeleteKeywordMessage;
+
   /// No description provided for @dshSelectDateDescription.
   ///
   /// In en, this message translates to:
@@ -4100,6 +4196,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter the new preset ID for the selected items:'**
   String get exchUpdatePresetMessage;
+
+  /// Title of the confirmation dialog shown before deleting a global exchange-rate preset from inside the transaction form
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Preset?'**
+  String get exchDeletePresetTitle;
+
+  /// Body of the confirmation dialog before deleting a global exchange-rate preset from inside the transaction form, warning the deletion is not scoped to the transaction currently being edited
+  ///
+  /// In en, this message translates to:
+  /// **'Delete preset {preset}? It will be removed everywhere it\'s used, not just from this transaction.'**
+  String exchDeletePresetMessage(int preset);
 
   /// Warning shown beside dashboard totals when some currencies had no exchange rate path to the selected currency, so their amounts were left out
   ///
@@ -4508,6 +4616,126 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove from favorites'**
   String get removeFavoriteCurrencyTooltip;
+
+  /// No description provided for @dashboardForecastTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Forecast'**
+  String get dashboardForecastTab;
+
+  /// No description provided for @dashboardForecastTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Balance Forecast'**
+  String get dashboardForecastTooltip;
+
+  /// No description provided for @dashboardForecastDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Project the balance from its own trend'**
+  String get dashboardForecastDescription;
+
+  /// No description provided for @forecastModelLinear.
+  ///
+  /// In en, this message translates to:
+  /// **'Linear'**
+  String get forecastModelLinear;
+
+  /// No description provided for @forecastModelCompound.
+  ///
+  /// In en, this message translates to:
+  /// **'Compound'**
+  String get forecastModelCompound;
+
+  /// No description provided for @forecastCompoundUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Compound growth needs a balance that never touched zero'**
+  String get forecastCompoundUnavailable;
+
+  /// No description provided for @forecastCompoundContributions.
+  ///
+  /// In en, this message translates to:
+  /// **'Compound growth needs a balance that earns; this one grows by what you pay in'**
+  String get forecastCompoundContributions;
+
+  /// No description provided for @forecastNotEnoughHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enough history to fit a trend'**
+  String get forecastNotEnoughHistory;
+
+  /// No description provided for @forecastNotEnoughHistoryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A few months of recorded transactions and this fills in.'**
+  String get forecastNotEnoughHistoryHint;
+
+  /// No description provided for @forecastHorizon1Year.
+  ///
+  /// In en, this message translates to:
+  /// **'In 1 year'**
+  String get forecastHorizon1Year;
+
+  /// No description provided for @forecastHorizon5Years.
+  ///
+  /// In en, this message translates to:
+  /// **'In 5 years'**
+  String get forecastHorizon5Years;
+
+  /// No description provided for @forecastHorizon10Years.
+  ///
+  /// In en, this message translates to:
+  /// **'In 10 years'**
+  String get forecastHorizon10Years;
+
+  /// No description provided for @forecastPerMonthLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Per month'**
+  String get forecastPerMonthLabel;
+
+  /// No description provided for @forecastFitLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit'**
+  String get forecastFitLabel;
+
+  /// No description provided for @forecastHistoryLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get forecastHistoryLabel;
+
+  /// No description provided for @forecastHistoryMonths.
+  ///
+  /// In en, this message translates to:
+  /// **'{months} months'**
+  String forecastHistoryMonths(Object months);
+
+  /// No description provided for @forecastWeakFit.
+  ///
+  /// In en, this message translates to:
+  /// **'The balance moves too irregularly for this trend to say much. Read the figures above as a range, not a number.'**
+  String get forecastWeakFit;
+
+  /// No description provided for @forecastLegendHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get forecastLegendHistory;
+
+  /// No description provided for @forecastLegendTrend.
+  ///
+  /// In en, this message translates to:
+  /// **'Trend'**
+  String get forecastLegendTrend;
+
+  /// No description provided for @forecastLegendRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Range'**
+  String get forecastLegendRange;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

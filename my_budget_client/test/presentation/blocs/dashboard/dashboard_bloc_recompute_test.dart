@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_budget_client/core/enums/filter_enums.dart';
 import 'package:my_budget_client/domain/entities/account.dart';
 import 'package:my_budget_client/domain/entities/asset_data.dart';
 import 'package:my_budget_client/domain/entities/category.dart';
@@ -97,6 +98,10 @@ class _FakeTransactionRepository extends Fake implements TransactionRepository {
   /// One call per pipeline pass — the cheapest proof of how many passes ran.
   int totalsCalls = 0;
 
+  /// The window the last pass asked for, as the repository received it.
+  DateTime? lastDateFrom;
+  DateTime? lastDateTo;
+
   @override
   Stream<List<Transaction>> watchTransactions({DateTime? from}) =>
       transactions.stream();
@@ -107,6 +112,8 @@ class _FakeTransactionRepository extends Fake implements TransactionRepository {
     DateTime? dateTo,
   }) async {
     totalsCalls++;
+    lastDateFrom = dateFrom;
+    lastDateTo = dateTo;
     return const [];
   }
 
@@ -318,6 +325,85 @@ void main() {
             successes.first.dailyNetWorth,
             successes.last.dailyNetWorth,
           ),
+          isTrue,
+        );
+      },
+    );
+  });
+
+  /// The period the pie chart and the period totals are read over.
+  ///
+  /// A period is named in days - October is the 1st to the 31st - but the
+  /// query is `date BETWEEN from AND to` against instants, and a transaction is
+  /// stamped `DateTime.now()`, so it carries a real time of day. Closing the
+  /// range on the last day's midnight put that whole day outside its own
+  /// period: rent paid on the 31st was missing from October's breakdown, and
+  /// in the year view so was everything on Dec 31.
+  group('DashboardBloc period bounds', () {
+    /// Does [stamp] fall inside the window the last pass asked for?
+    bool covers(_FakeTransactionRepository repository, DateTime stamp) {
+      final from = repository.lastDateFrom!;
+      final to = repository.lastDateTo!;
+      return !stamp.isBefore(from) && !stamp.isAfter(to);
+    }
+
+    blocTest<DashboardBloc, DashboardState>(
+      'a month holds every instant of its last day',
+      build: buildBloc,
+      act: (bloc) async {
+        bloc.add(LoadDashboard());
+        await _settle();
+        bloc.add(SelectDay(DateTime(2025, 10, 15)));
+        await _settle();
+      },
+      verify: (_) {
+        expect(transactionRepository.lastDateFrom, DateTime(2025, 10, 1));
+        expect(
+          covers(transactionRepository, DateTime(2025, 10, 31, 23, 59, 59)),
+          isTrue,
+          reason: 'a purchase late on the 31st belongs to October',
+        );
+        expect(covers(transactionRepository, DateTime(2025, 10, 1)), isTrue);
+        // And it stops there - November is a different period.
+        expect(covers(transactionRepository, DateTime(2025, 11, 1)), isFalse);
+      },
+    );
+
+    blocTest<DashboardBloc, DashboardState>(
+      'a year holds every instant of December 31',
+      build: buildBloc,
+      act: (bloc) async {
+        bloc.add(LoadDashboard());
+        await _settle();
+        bloc.add(SelectDay(DateTime(2025, 10, 15)));
+        bloc.add(const ChangeDateStep(DateStep.year));
+        await _settle();
+      },
+      verify: (_) {
+        expect(transactionRepository.lastDateFrom, DateTime(2025, 1, 1));
+        expect(
+          covers(transactionRepository, DateTime(2025, 12, 31, 22)),
+          isTrue,
+        );
+        expect(covers(transactionRepository, DateTime(2026, 1, 1)), isFalse);
+      },
+    );
+
+    blocTest<DashboardBloc, DashboardState>(
+      'a single-day period holds the day it names',
+      build: buildBloc,
+      act: (bloc) async {
+        bloc.add(LoadDashboard());
+        await _settle();
+        bloc.add(SelectDay(DateTime(2025, 10, 31)));
+        bloc.add(const ChangeDateStep(DateStep.day));
+        await _settle();
+      },
+      verify: (_) {
+        // Both ends on the same midnight matched one instant and totalled
+        // nothing at all.
+        expect(
+          covers(transactionRepository, DateTime(2025, 10, 31, 18, 20)),
           isTrue,
         );
       },

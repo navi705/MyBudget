@@ -31,6 +31,11 @@ class TransactionsState extends Equatable {
 
   final List<Transaction>? recentlyDeletedTransactions;
 
+  /// Message for a write that failed while the list itself is still usable,
+  /// so the screen can report it without replacing the list. A failed delete
+  /// is not a reason to hide every transaction the user still has.
+  final String? error;
+
   TransactionsState({
     this.status = TransactionStatus.initial,
     this.transactions = const [],
@@ -53,6 +58,7 @@ class TransactionsState extends Equatable {
     this.dailyTotals = const {},
     this.mainCurrencyCode = 'EUR',
     this.recentlyDeletedTransactions,
+    this.error,
   }) : activeDate = activeDate ?? DateTime.now();
 
   // Combined filters getter
@@ -120,6 +126,8 @@ class TransactionsState extends Equatable {
     String? mainCurrencyCode,
     List<Transaction>? recentlyDeletedTransactions,
     bool clearRecentlyDeletedTransactions = false,
+    String? error,
+    bool clearError = false,
   }) {
     return TransactionsState(
       status: status ?? this.status,
@@ -149,6 +157,7 @@ class TransactionsState extends Equatable {
       recentlyDeletedTransactions: clearRecentlyDeletedTransactions
           ? null
           : (recentlyDeletedTransactions ?? this.recentlyDeletedTransactions),
+      error: clearError ? null : (error ?? this.error),
     );
   }
 
@@ -175,5 +184,6 @@ class TransactionsState extends Equatable {
     dailyTotals,
     mainCurrencyCode,
     recentlyDeletedTransactions,
+    error,
   ];
 }

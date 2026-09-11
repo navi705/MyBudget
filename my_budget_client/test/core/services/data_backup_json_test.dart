@@ -28,12 +28,19 @@ void main() {
   late String accountTypeId;
   late String styleId;
 
-  /// `modifiedAt` is deliberately rewritten to "now" by the restore so the
-  /// restored rows look new to sync, so it is the one column a round trip is
-  /// not expected to preserve.
+  /// `modifiedAt` and `deviceId` are the pair that says who last wrote a row
+  /// and when, and the restore deliberately answers both with itself: the
+  /// stamp is rewritten to "now" so the restored rows look new to sync, and
+  /// the insert trigger attributes them to the device doing the restoring.
+  /// They are the two columns a round trip is not expected to preserve; the
+  /// attribution is pinned on its own in backup_device_identity_test.dart.
   List<Map<String, dynamic>> normalize(List<DataClass> rows) {
     final maps = rows
-        .map((r) => Map<String, dynamic>.of(r.toJson())..remove('modifiedAt'))
+        .map(
+          (r) => Map<String, dynamic>.of(r.toJson())
+            ..remove('modifiedAt')
+            ..remove('deviceId'),
+        )
         .toList();
     maps.sort((a, b) => jsonEncode(a).compareTo(jsonEncode(b)));
     return maps;

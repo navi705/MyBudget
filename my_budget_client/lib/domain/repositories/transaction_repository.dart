@@ -88,6 +88,18 @@ abstract class TransactionRepository {
     required String mainCurrencyCode,
   });
 
+  /// What the transactions of each month add up to, priced in
+  /// [mainCurrencyCode] - one entry per month, keyed on the first of it.
+  ///
+  /// The forecast walks a net-worth series backwards from today's balances
+  /// through these, which is the only way to get years of history without a
+  /// day-by-day pass over every transaction in them.
+  Future<Map<DateTime, double>> getMonthlyNetFlowsInMainCurrency({
+    required String mainCurrencyCode,
+    DateTime? dateFrom,
+    DateTime? dateTo,
+  });
+
   /// The account [categoryId] was most often used with since [since], or null
   /// when it has no transactions in that window.
   ///
@@ -176,6 +188,28 @@ class TransactionFilters extends Equatable {
     this.transactionType = TransactionTypeFilter.all,
     this.needsReview,
   });
+
+  /// True when something here is narrowing the list the user is looking at.
+  ///
+  /// For the filter button, which looked identical whether the history held
+  /// everything or one account of it: a screen can now be handed a filter -
+  /// tapping an account opens its rows - and a filter you did not set yourself
+  /// and cannot see is a list that is simply missing transactions.
+  ///
+  /// [needsReview] is left out on purpose: the review queue has a button of its
+  /// own that lights up, and counting it here would light both. So are the two
+  /// `exclude` lists, which no screen sets - they are how the accounts screen's
+  /// own statistics drop rows in SQL.
+  bool get isNarrowing =>
+      (description?.isNotEmpty ?? false) ||
+      amountFrom != null ||
+      amountTo != null ||
+      dateFrom != null ||
+      dateTo != null ||
+      (accountId?.isNotEmpty ?? false) ||
+      (categoryId?.isNotEmpty ?? false) ||
+      (currencyCode?.isNotEmpty ?? false) ||
+      transactionType != TransactionTypeFilter.all;
 
   TransactionFilters copyWith({
     String? description,

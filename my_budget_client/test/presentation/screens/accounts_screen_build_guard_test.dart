@@ -160,6 +160,16 @@ String _monthLabel(WidgetTester tester, DateTime date) =>
 /// amount to an empty string.
 String _rowAmount(double value) => MoneyFormatter.format(value, 'EUR');
 
+/// [_rowAmount] as printed on an account row, and nowhere else.
+///
+/// The summary card above the list prints the same figures in its collapsed
+/// headers, so a screen-wide finder answers for both. These tests are about the
+/// rows.
+Finder _rowShowing(double value) => find.descendant(
+  of: find.byType(AccountListItem),
+  matching: find.textContaining(_rowAmount(value)),
+);
+
 /// The amount a summary card draws for [value].
 String _cardAmount(double value) =>
     '${MoneyFormatter.format(value, 'EUR')} EUR';
@@ -237,7 +247,7 @@ void main() {
     // that copy is made conditionally.
     testWidgets('follows a historical balance', (tester) async {
       final controller = await _pumpScreen(tester);
-      expect(find.textContaining(_rowAmount(100)), findsOneWidget);
+      expect(_rowShowing(100), findsOneWidget);
 
       await _emit(
         tester,
@@ -248,8 +258,8 @@ void main() {
         ),
       );
 
-      expect(find.textContaining(_rowAmount(999)), findsOneWidget);
-      expect(find.textContaining(_rowAmount(100)), findsNothing);
+      expect(_rowShowing(999), findsOneWidget);
+      expect(_rowShowing(100), findsNothing);
     });
 
     // The row draws its "Real" line straight off this map, and nothing else on
@@ -263,7 +273,7 @@ void main() {
         _initialState.copyWith(realBalances: const {'a1': 42.0}),
       );
 
-      expect(find.textContaining(_rowAmount(42)), findsOneWidget);
+      expect(_rowShowing(42), findsOneWidget);
     });
 
     // Selection is drawn on the rows, not only in the app bar: a selected row

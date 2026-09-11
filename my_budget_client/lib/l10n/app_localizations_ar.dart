@@ -198,6 +198,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get contextMenuAddTransaction => 'إضافة معاملة';
 
   @override
+  String get contextMenuShowTransactions => 'عرض المعاملات';
+
+  @override
   String get addTransactionDescription => 'إنشاء معاملة جديدة';
 
   @override
@@ -842,6 +845,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get addCustomSourceTitle => 'إضافة مصدر مخصص';
+
+  @override
+  String get deleteCustomSourceTitle => 'حذف المصدر المخصص؟';
+
+  @override
+  String deleteCustomSourceMessage(String name) {
+    return 'هل أنت متأكد أنك تريد حذف $name؟';
+  }
 
   @override
   String get addressFormatsHelp => 'نماذج العنوان:\n• 192.168.1.10 (IP)\n• localhost أو api.my.com\n• http://myserver.com';
@@ -1549,6 +1560,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get deleteCategoryMessage => 'هذه الفئة تحتوي على معاملات مرتبطة. ماذا تود أن تفعل؟';
 
   @override
+  String get deleteCategoriesMessage => 'هذه الفئات تحتوي على معاملات مرتبطة. ماذا تود أن تفعل؟';
+
+  @override
   String get deleteCategoryReassign => 'إعادة تخصيص المعاملات لفئة أخرى';
 
   @override
@@ -1564,6 +1578,21 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get deleteAccountMessage => 'هذا الحساب قد يحتوي على معاملات مرتبطة. ماذا تود أن تفعل؟';
+
+  @override
+  String get deleteAccountsMessage => 'هذه الحسابات قد تحتوي على معاملات مرتبطة. ماذا تود أن تفعل؟';
+
+  @override
+  String get unsavedChangesTitle => 'تجاهل التغييرات؟';
+
+  @override
+  String get unsavedChangesMessage => 'يحتوي هذا النموذج على تغييرات غير محفوظة. المغادرة الآن ستؤدي إلى فقدانها.';
+
+  @override
+  String get keepEditingButton => 'متابعة التحرير';
+
+  @override
+  String get discardChangesButton => 'تجاهل';
 
   @override
   String get deleteAccountReassign => 'إعادة تخصيص المعاملات لحساب آخر';
@@ -1773,6 +1802,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get hkActionDashboardTab3 => 'تبويب الرصيد';
+
+  @override
+  String get hkActionDashboardTab4 => 'تبويب التوقع';
 
   @override
   String get hkActionDataTab1 => 'أسعار الصرف';
@@ -2005,6 +2037,26 @@ class AppLocalizationsAr extends AppLocalizations {
   String get smsSelectCategoryHint => 'اختر فئة';
 
   @override
+  String get smsDeletePresetTitle => 'حذف النموذج؟';
+
+  @override
+  String smsDeletePresetMessage(String name) {
+    return 'حذف $name وجميع قواعده وكلماته المفتاحية؟';
+  }
+
+  @override
+  String get smsDeleteRuleTitle => 'حذف القاعدة؟';
+
+  @override
+  String get smsDeleteRuleMessage => 'هل أنت متأكد أنك تريد حذف هذه القاعدة؟';
+
+  @override
+  String get smsDeleteKeywordTitle => 'حذف الكلمة المفتاحية؟';
+
+  @override
+  String get smsDeleteKeywordMessage => 'هل أنت متأكد أنك تريد حذف هذه الكلمة المفتاحية؟';
+
+  @override
   String get dshSelectDateDescription => 'افتح التقويم لاختيار تاريخ أو نطاق محدد';
 
   @override
@@ -2168,6 +2220,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get exchUpdatePresetMessage => 'أدخل معرّف النموذج الجديد للعناصر المحددة:';
+
+  @override
+  String get exchDeletePresetTitle => 'حذف النموذج؟';
+
+  @override
+  String exchDeletePresetMessage(int preset) {
+    return 'حذف النموذج $preset؟ سيتم حذفه من كل مكان يُستخدم فيه، وليس فقط من هذه المعاملة.';
+  }
 
   @override
   String dashboardUnconvertibleCurrencies(String currencies) {
@@ -2416,4 +2476,66 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get removeFavoriteCurrencyTooltip => 'إزالة من المفضلة';
+
+  @override
+  String get dashboardForecastTab => 'التوقع';
+
+  @override
+  String get dashboardForecastTooltip => 'توقع الرصيد';
+
+  @override
+  String get dashboardForecastDescription => 'توقع الرصيد من اتجاهه الخاص';
+
+  @override
+  String get forecastModelLinear => 'خطي';
+
+  @override
+  String get forecastModelCompound => 'مركب';
+
+  @override
+  String get forecastCompoundUnavailable => 'النمو المركب يتطلب رصيدًا لم يصل إلى الصفر قط';
+
+  @override
+  String get forecastCompoundContributions => 'النمو المركب يحتاج رصيدًا يحقق عائدًا؛ هذا الرصيد ينمو بما تودعه';
+
+  @override
+  String get forecastNotEnoughHistory => 'لا يوجد سجل كافٍ لرسم اتجاه';
+
+  @override
+  String get forecastNotEnoughHistoryHint => 'بعد تسجيل معاملات بضعة أشهر سيظهر هذا.';
+
+  @override
+  String get forecastHorizon1Year => 'بعد سنة';
+
+  @override
+  String get forecastHorizon5Years => 'بعد 5 سنوات';
+
+  @override
+  String get forecastHorizon10Years => 'بعد 10 سنوات';
+
+  @override
+  String get forecastPerMonthLabel => 'شهريًا';
+
+  @override
+  String get forecastFitLabel => 'دقة المطابقة';
+
+  @override
+  String get forecastHistoryLabel => 'السجل';
+
+  @override
+  String forecastHistoryMonths(Object months) {
+    return '$months شهرًا';
+  }
+
+  @override
+  String get forecastWeakFit => 'الرصيد يتغير بشكل غير منتظم إلى حد يجعل هذا الاتجاه قليل الدلالة. اقرأ الأرقام أعلاه كنطاق لا كرقم محدد.';
+
+  @override
+  String get forecastLegendHistory => 'السجل';
+
+  @override
+  String get forecastLegendTrend => 'الاتجاه';
+
+  @override
+  String get forecastLegendRange => 'النطاق';
 }

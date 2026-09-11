@@ -282,7 +282,9 @@ void main() {
 
       expect(find.text(l10n.deleteAccountsConfirmTitle(2)), findsOneWidget);
 
-      await tester.tap(find.text(l10n.deleteAllButton));
+      // Both accounts are selected, so there is nowhere to move their
+      // transactions to and the dialog offers only the cascading delete.
+      await tester.tap(find.widgetWithText(FilledButton, l10n.deleteButton));
       await tester.pumpAndSettle();
 
       final deletes = _selectionEvents(
@@ -290,6 +292,7 @@ void main() {
       ).whereType<DeleteMultipleAccounts>().toList();
       expect(deletes, hasLength(1));
       expect(deletes.single.accountIds, containsAll(<String>['a1', 'a2']));
+      expect(deletes.single.newAccountId, isNull);
     });
 
     testWidgets('delete on a single account offers the reassign dialog', (
@@ -389,12 +392,10 @@ void main() {
     testWidgets('delete', (tester) async {
       final l10n = await loadL10n();
 
-      final button = await viaButton(
-        tester,
-        Icons.delete,
-        l10n.deleteAllButton,
-      );
-      final key = await viaKey(tester, _deleteKey, l10n.deleteAllButton);
+      // Both accounts are selected, so the dialog has nowhere to move their
+      // transactions to and confirms straight into the cascading delete.
+      final button = await viaButton(tester, Icons.delete, l10n.deleteButton);
+      final key = await viaKey(tester, _deleteKey, l10n.deleteButton);
 
       expect(button, [
         const DeleteMultipleAccounts(<String>['a1', 'a2']),

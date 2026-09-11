@@ -58,6 +58,13 @@ class FilterDate extends StatelessWidget implements PreferredSizeWidget {
         // window over the breakpoint can hand this bar a pane under it.
         final isMobile = context.isCompactPane;
         final queueOnly = state.nonDateFilters.needsReview == true;
+        // Lit while anything is narrowing the list - see
+        // [TransactionFilters.isNarrowing]. The list itself cannot say what is
+        // missing from it, and this bar is the only thing on screen that knows.
+        final filtered = state.nonDateFilters.isNarrowing;
+        final filterColor = filtered
+            ? Theme.of(context).colorScheme.primary
+            : onSurface;
 
         final centerWidget = Row(
           mainAxisAlignment: isMobile
@@ -82,7 +89,8 @@ class FilterDate extends StatelessWidget implements PreferredSizeWidget {
                 actionId: 'filter_action',
                 description: context.l10n.filterCategoriesDescription,
                 child: IconButton(
-                  icon: Icon(Icons.tune, color: onSurface),
+                  isSelected: filtered,
+                  icon: Icon(Icons.tune, color: filterColor),
                   onPressed: () =>
                       showAdvancedFilterDialog(context, state.nonDateFilters),
                 ),
@@ -93,7 +101,8 @@ class FilterDate extends StatelessWidget implements PreferredSizeWidget {
                 actionId: 'filter_action',
                 description: context.l10n.fltAdvancedFilterDescription,
                 child: IconButton(
-                  icon: Icon(Icons.tune, color: onSurface),
+                  isSelected: filtered,
+                  icon: Icon(Icons.tune, color: filterColor),
                   onPressed: () =>
                       showAdvancedFilterDialog(context, state.nonDateFilters),
                 ),

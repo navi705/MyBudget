@@ -198,6 +198,9 @@ class AppLocalizationsBn extends AppLocalizations {
   String get contextMenuAddTransaction => 'লেনদেন যোগ করুন';
 
   @override
+  String get contextMenuShowTransactions => 'লেনদেন দেখুন';
+
+  @override
   String get addTransactionDescription => 'একটি নতুন লেনদেন তৈরি করুন';
 
   @override
@@ -842,6 +845,14 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get addCustomSourceTitle => 'কাস্টম সোর্স যোগ করুন';
+
+  @override
+  String get deleteCustomSourceTitle => 'কাস্টম সোর্স মুছবেন?';
+
+  @override
+  String deleteCustomSourceMessage(String name) {
+    return 'আপনি কি নিশ্চিত $name মুছে ফেলতে চান?';
+  }
 
   @override
   String get addressFormatsHelp => 'ঠিকানা বিন্যাস:\n• 192.168.1.10 (IP)\n• localhost অথবা api.my.com\n• http://myserver.com';
@@ -1549,6 +1560,9 @@ class AppLocalizationsBn extends AppLocalizations {
   String get deleteCategoryMessage => 'এই বিভাগের সাথে সংশ্লিষ্ট লেনদেন রয়েছে। আপনি কি করতে চান?';
 
   @override
+  String get deleteCategoriesMessage => 'এই বিভাগগুলির সাথে সংশ্লিষ্ট লেনদেন রয়েছে। আপনি কি করতে চান?';
+
+  @override
   String get deleteCategoryReassign => 'লেনদেনগুলো অন্য বিভাগে সরিয়ে নিন';
 
   @override
@@ -1564,6 +1578,21 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get deleteAccountMessage => 'এই অ্যাকাউন্টের সাথে সংশ্লিষ্ট লেনদেন থাকতে পারে। আপনি কি করতে চান?';
+
+  @override
+  String get deleteAccountsMessage => 'এই অ্যাকাউন্টগুলির সাথে সংশ্লিষ্ট লেনদেন থাকতে পারে। আপনি কি করতে চান?';
+
+  @override
+  String get unsavedChangesTitle => 'পরিবর্তন বাতিল করবেন?';
+
+  @override
+  String get unsavedChangesMessage => 'এই ফর্মে অসংরক্ষিত পরিবর্তন রয়েছে। এখন চলে গেলে সেগুলি হারিয়ে যাবে।';
+
+  @override
+  String get keepEditingButton => 'সম্পাদনা চালিয়ে যান';
+
+  @override
+  String get discardChangesButton => 'বাতিল করুন';
 
   @override
   String get deleteAccountReassign => 'লেনদেনগুলো অন্য অ্যাকাউন্টে সরিয়ে নিন';
@@ -1773,6 +1802,9 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get hkActionDashboardTab3 => 'ব্যালেন্স ট্যাব';
+
+  @override
+  String get hkActionDashboardTab4 => 'পূর্বাভাস ট্যাব';
 
   @override
   String get hkActionDataTab1 => 'বিনিময় হার';
@@ -2005,6 +2037,26 @@ class AppLocalizationsBn extends AppLocalizations {
   String get smsSelectCategoryHint => 'বিভাগ নির্বাচন করুন';
 
   @override
+  String get smsDeletePresetTitle => 'প্রিসেট মুছবেন?';
+
+  @override
+  String smsDeletePresetMessage(String name) {
+    return '$name এবং এর সব নিয়ম ও কীওয়ার্ড মুছে ফেলবেন?';
+  }
+
+  @override
+  String get smsDeleteRuleTitle => 'নিয়ম মুছবেন?';
+
+  @override
+  String get smsDeleteRuleMessage => 'আপনি কি নিশ্চিত এই নিয়মটি মুছে ফেলতে চান?';
+
+  @override
+  String get smsDeleteKeywordTitle => 'কীওয়ার্ড মুছবেন?';
+
+  @override
+  String get smsDeleteKeywordMessage => 'আপনি কি নিশ্চিত এই কীওয়ার্ডটি মুছে ফেলতে চান?';
+
+  @override
   String get dshSelectDateDescription => 'নির্দিষ্ট তারিখ বা পরিসীমা বাছতে ক্যালেন্ডার খুলুন';
 
   @override
@@ -2168,6 +2220,14 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get exchUpdatePresetMessage => 'নির্বাচিত আইটেমগুলোর জন্য নতুন প্রিসেট আইডি লিখুন:';
+
+  @override
+  String get exchDeletePresetTitle => 'প্রিসেট মুছবেন?';
+
+  @override
+  String exchDeletePresetMessage(int preset) {
+    return 'প্রিসেট $preset মুছবেন? এটি ব্যবহৃত সব জায়গা থেকে মুছে যাবে, শুধু এই লেনদেন থেকে নয়।';
+  }
 
   @override
   String dashboardUnconvertibleCurrencies(String currencies) {
@@ -2416,4 +2476,66 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get removeFavoriteCurrencyTooltip => 'প্রিয় থেকে সরান';
+
+  @override
+  String get dashboardForecastTab => 'পূর্বাভাস';
+
+  @override
+  String get dashboardForecastTooltip => 'ব্যালেন্স পূর্বাভাস';
+
+  @override
+  String get dashboardForecastDescription => 'নিজস্ব প্রবণতা থেকে ব্যালেন্স অনুমান';
+
+  @override
+  String get forecastModelLinear => 'রৈখিক';
+
+  @override
+  String get forecastModelCompound => 'চক্রবৃদ্ধি';
+
+  @override
+  String get forecastCompoundUnavailable => 'চক্রবৃদ্ধি বৃদ্ধির জন্য ব্যালেন্স কখনও শূন্যে নামা চলবে না';
+
+  @override
+  String get forecastCompoundContributions => 'চক্রবৃদ্ধি বৃদ্ধির জন্য এমন ব্যালান্স দরকার যা নিজেই আয় করে; এটি বাড়ছে আপনার জমা থেকে';
+
+  @override
+  String get forecastNotEnoughHistory => 'প্রবণতা নির্ণয়ের জন্য যথেষ্ট ইতিহাস নেই';
+
+  @override
+  String get forecastNotEnoughHistoryHint => 'কয়েক মাসের লেনদেন জমা হলে এটি দেখা যাবে।';
+
+  @override
+  String get forecastHorizon1Year => '১ বছরে';
+
+  @override
+  String get forecastHorizon5Years => '৫ বছরে';
+
+  @override
+  String get forecastHorizon10Years => '১০ বছরে';
+
+  @override
+  String get forecastPerMonthLabel => 'প্রতি মাসে';
+
+  @override
+  String get forecastFitLabel => 'মিল';
+
+  @override
+  String get forecastHistoryLabel => 'ইতিহাস';
+
+  @override
+  String forecastHistoryMonths(Object months) {
+    return '$months মাস';
+  }
+
+  @override
+  String get forecastWeakFit => 'ব্যালেন্স এতটাই অনিয়মিত যে এই প্রবণতা বিশেষ কিছু বলে না। উপরের সংখ্যাগুলো একটি পরিসর হিসেবে পড়ুন, নির্দিষ্ট সংখ্যা হিসেবে নয়।';
+
+  @override
+  String get forecastLegendHistory => 'ইতিহাস';
+
+  @override
+  String get forecastLegendTrend => 'প্রবণতা';
+
+  @override
+  String get forecastLegendRange => 'পরিসর';
 }

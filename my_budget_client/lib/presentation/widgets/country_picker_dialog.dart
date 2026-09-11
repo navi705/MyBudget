@@ -95,27 +95,42 @@ class _CountryPickerDialogState extends State<CountryPickerDialog> {
             ),
             const SizedBox(height: 8),
             Expanded(
-              child: ListView.separated(
-                itemCount: _filteredCountries.length,
-                separatorBuilder: (context, index) => const Divider(height: 1),
-                itemBuilder: (context, index) {
-                  final country = _filteredCountries[index];
-                  final isSelected =
-                      country.value == widget.selectedCountryCode;
+              child: _filteredCountries.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Text(
+                          widget.allCountries.isEmpty
+                              ? l10n.selectDialogEmptyState
+                              : l10n.selectDialogNoMatches,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: Theme.of(context).hintColor),
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      itemCount: _filteredCountries.length,
+                      separatorBuilder: (context, index) =>
+                          const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final country = _filteredCountries[index];
+                        final isSelected =
+                            country.value == widget.selectedCountryCode;
 
-                  return ListTile(
-                    title: Text(country.key),
-                    subtitle: Text(country.value),
-                    selected: isSelected,
-                    trailing: isSelected
-                        ? const Icon(Icons.check, color: Colors.green)
-                        : null,
-                    onTap: () {
-                      Navigator.of(context).pop(country.value);
-                    },
-                  );
-                },
-              ),
+                        return ListTile(
+                          title: Text(country.key),
+                          subtitle: Text(country.value),
+                          selected: isSelected,
+                          trailing: isSelected
+                              ? const Icon(Icons.check, color: Colors.green)
+                              : null,
+                          onTap: () {
+                            Navigator.of(context).pop(country.value);
+                          },
+                        );
+                      },
+                    ),
             ),
           ],
         ),

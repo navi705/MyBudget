@@ -8,18 +8,26 @@ abstract class CategoriesState extends Equatable {
 }
 
 class CategoryDeletionConfirmationNeeded extends CategoriesState {
-  final Category categoryToDelete;
+  /// The categories about to be removed: one row, or a whole selection.
+  ///
+  /// A selection used to skip this state entirely and delete every category in
+  /// it outright, taking their transactions with them without ever asking.
+  final List<Category> categoriesToDelete;
   final List<Category> allCategories;
   final CategoriesLoadSuccess lastSuccessState;
 
   const CategoryDeletionConfirmationNeeded({
-    required this.categoryToDelete,
+    required this.categoriesToDelete,
     required this.allCategories,
     required this.lastSuccessState,
   });
 
   @override
-  List<Object> get props => [categoryToDelete, allCategories, lastSuccessState];
+  List<Object> get props => [
+    categoriesToDelete,
+    allCategories,
+    lastSuccessState,
+  ];
 }
 
 class CategoriesInitial extends CategoriesState {}
@@ -40,7 +48,12 @@ class CategoriesLoadSuccess extends CategoriesState {
   final List<CurrencyDesignation> currencyDesignations;
   final bool isSelectionModeActive;
   final Set<String> selectedCategoryIds;
-  final Category? recentlyDeletedCategory;
+  /// The categories the last delete removed, offered back through Undo.
+  ///
+  /// A list rather than one category because deleting a selection is the same
+  /// action as deleting one row and gets the same Undo; the single field this
+  /// replaced left bulk deletes with no way back.
+  final List<Category>? recentlyDeletedCategories;
 
   /// Message for an operation that failed while the list itself is still
   /// usable, so the screen can report it without replacing the list.
@@ -60,7 +73,7 @@ class CategoriesLoadSuccess extends CategoriesState {
     this.currencyDesignations = const [],
     this.isSelectionModeActive = false,
     this.selectedCategoryIds = const {},
-    this.recentlyDeletedCategory,
+    this.recentlyDeletedCategories,
     this.error,
   });
 
@@ -78,8 +91,8 @@ class CategoriesLoadSuccess extends CategoriesState {
     List<CurrencyDesignation>? currencyDesignations,
     bool? isSelectionModeActive,
     Set<String>? selectedCategoryIds,
-    Category? recentlyDeletedCategory,
-    bool clearRecentlyDeletedCategory = false,
+    List<Category>? recentlyDeletedCategories,
+    bool clearRecentlyDeletedCategories = false,
     String? error,
     bool clearError = false,
   }) {
@@ -100,9 +113,9 @@ class CategoriesLoadSuccess extends CategoriesState {
       isSelectionModeActive:
           isSelectionModeActive ?? this.isSelectionModeActive,
       selectedCategoryIds: selectedCategoryIds ?? this.selectedCategoryIds,
-      recentlyDeletedCategory: clearRecentlyDeletedCategory
+      recentlyDeletedCategories: clearRecentlyDeletedCategories
           ? null
-          : (recentlyDeletedCategory ?? this.recentlyDeletedCategory),
+          : (recentlyDeletedCategories ?? this.recentlyDeletedCategories),
       // Without an explicit clear a message outlives the failure that set it,
       // and the next identical failure is indistinguishable from the stale one.
       error: clearError ? null : (error ?? this.error),
@@ -124,7 +137,7 @@ class CategoriesLoadSuccess extends CategoriesState {
     currencyDesignations,
     isSelectionModeActive,
     selectedCategoryIds,
-    recentlyDeletedCategory,
+    recentlyDeletedCategories,
     error,
   ];
 }

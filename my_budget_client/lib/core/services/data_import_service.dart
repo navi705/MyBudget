@@ -8,6 +8,7 @@ import 'package:csv/csv_settings_autodetection.dart';
 import 'package:drift/drift.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:my_budget_client/core/database/app_database.dart';
+import 'package:my_budget_client/core/sync/device_local_settings.dart';
 import 'package:my_budget_client/domain/entities/category_type.dart';
 import 'package:my_budget_client/domain/value_objects/amount.dart';
 import 'package:uuid/uuid.dart';
@@ -298,7 +299,7 @@ class DataImportService {
     }
   }
 
-  Future<void> importExchangeRates({String? title}) async {
+  Future<bool> importExchangeRates({String? title}) async {
     FilePickerResult? result;
     List<String>? pickedPaths;
 
@@ -338,7 +339,9 @@ class DataImportService {
       }
 
       await importExchangeRatesContent(content, isCsv: extension == 'csv');
+      return true;
     }
+    return false;
   }
 
   /// Imports an already-read exchange-rate file body.
@@ -853,7 +856,21 @@ class DataImportService {
         await _deleteIfPresent(data, 'languages', _db.languages);
 
         // Technical/Other Tables
-        await _deleteIfPresent(data, 'settings', _db.settings);
+        //
+        // Settings are wiped like every other table EXCEPT the rows that
+        // describe this install - its device id, and where and how it reaches
+        // the sync server. A restore is not a device swap: taking those from
+        // the file left this install answering to the exporting device's id,
+        // and the server skips the doorbell for the device that pushed, so
+        // both twins were skipped and neither ever heard about the other's
+        // change. Old backups still carry the rows; the insert below drops
+        // them again on the way in.
+        if (data['settings'] != null) {
+          await (_db.delete(_db.settings)..where(
+                (s) => s.key.isNotIn(kDeviceLocalSettingKeys.toList()),
+              ))
+              .go();
+        }
         await _deleteIfPresent(data, 'custom_themes', _db.customThemes);
         await _deleteIfPresent(
           data,
@@ -1047,6 +1064,7 @@ class DataImportService {
               _db.settings,
               list
                   .map((e) => Setting.fromJson(e as Map<String, dynamic>))
+                  .where((s) => !kDeviceLocalSettingKeys.contains(s.key))
                   .toList(),
               mode: InsertMode.insertOrIgnore,
             );
@@ -1116,6 +1134,18 @@ class DataImportService {
             );
           });
         }
+
+        // The rates went in through the insert trigger like everything
+        // else, which queued every one of them for upload. They are reference
+        // data the server fetches for itself, and a full backup carries enough
+        // of them to bury whatever the person actually did behind ~192k rows
+        // in a queue that drains oldest first.
+        //
+        // Here rather than beside the insert: the filter reads the shape of the
+        // whole table, so it has to run once the table is whole.
+        final unqueued = await _db.dropSeededRatesFromPushQueue();
+        debugPrint('[RESTORE] $unqueued rate entries left out of the push '
+            'queue.');
 
         debugPrint('[RESTORE] All tables inserted successfully.');
       });

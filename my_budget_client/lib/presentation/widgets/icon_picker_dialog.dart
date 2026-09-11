@@ -241,18 +241,21 @@ class _IconPickerDialogState extends State<IconPickerDialog> {
               imageWidget = isSvg
                   ? SvgPicture.asset(
                       iconPath,
-                      colorFilter: const ColorFilter.mode(
-                        Colors.white,
+                      colorFilter: ColorFilter.mode(
+                        Theme.of(context).colorScheme.onSurface,
                         BlendMode.srcIn,
                       ),
                     )
-                  : Image.asset(iconPath, color: Colors.white);
+                  : Image.asset(
+                      iconPath,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    );
             } else {
               if (isSvg) {
                 imageWidget = IconPlatformHelper.buildSvgFromFile(
                   iconPath,
-                  colorFilter: const ColorFilter.mode(
-                    Colors.white,
+                  colorFilter: ColorFilter.mode(
+                    Theme.of(context).colorScheme.onSurface,
                     BlendMode.srcIn,
                   ),
                 );
@@ -262,7 +265,7 @@ class _IconPickerDialogState extends State<IconPickerDialog> {
                 final displayPath = p.join(dir, '.thumbnails', filename);
                 imageWidget = IconPlatformHelper.buildImageFromFile(
                   displayPath,
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.onSurface,
                 );
               }
             }

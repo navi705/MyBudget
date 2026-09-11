@@ -70,7 +70,9 @@ AccountsState _loaded({Account? recentlyDeletedAccount, String? error}) =>
       totalCount: 0,
       activeDate: DateTime(2025, 3, 15),
       exchangeRates: const [],
-      recentlyDeletedAccount: recentlyDeletedAccount,
+      recentlyDeletedAccounts: recentlyDeletedAccount == null
+          ? null
+          : [recentlyDeletedAccount],
       error: error,
     );
 

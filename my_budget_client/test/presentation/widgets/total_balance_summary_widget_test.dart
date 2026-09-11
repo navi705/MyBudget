@@ -84,9 +84,20 @@ CurrencyConverterLoadSuccess _converterState() => CurrencyConverterLoadSuccess(
 String _amount(double value, String code) =>
     '${MoneyFormatter.format(value, code)} $code';
 
+/// The rendered amount as a *collapsed* card writes it in its header.
+///
+/// Not the same string as [_amount]: the header goes through
+/// [MoneyFormatter.formatWithSymbol], which welds the amount to its code with
+/// a no-break space inside a bidi isolate. Matching on it therefore also tells
+/// the two apart, which is what the "not twice" test needs.
+String _headline(double value, String code) =>
+    MoneyFormatter.formatWithSymbol(value, code, code);
+
 Future<void> _pumpSummary(
   WidgetTester tester, {
   AccountsLoadSuccess? accountsState,
+  Locale locale = const Locale('en'),
+  Size surfaceSize = const Size(1000, 1200),
 }) async {
   await pumpAppWidget(
     tester,
@@ -96,7 +107,8 @@ Future<void> _pumpSummary(
         converterState: _converterState(),
       ),
     ),
-    surfaceSize: const Size(1000, 1200),
+    locale: locale,
+    surfaceSize: surfaceSize,
     aboveApp: (app) => wrapWithBlocs(app, settingsBloc: createSettingsBloc()),
   );
   await tester.pumpAndSettle();
@@ -110,16 +122,35 @@ Future<void> _expand(WidgetTester tester, String title) async {
 
 void main() {
   group('TotalBalanceSummaryWidget', () {
-    testWidgets('shows nothing until a card is opened', (tester) async {
+    // A card that showed its name and nothing else read as a total that had
+    // failed to load, and shut is the state the screen opens in. Collapsed is
+    // there to skip the other nine figures, not to withhold the balance.
+    testWidgets('carries its total before a card is opened', (tester) async {
       await _pumpSummary(tester);
       final l10n = await loadL10n();
 
-      // Both titles are there; neither card's contents are, which is the whole
-      // point - the figures below cost ten walks of every account to produce.
       expect(find.text(l10n.totalNetWorth), findsOneWidget);
       expect(find.text(l10n.currencyBreakdown), findsOneWidget);
+      // 100 EUR + 11 700 RSD at 117 RSD/EUR in the net worth header, and each
+      // currency in itself in the breakdown header.
+      expect(find.text(_headline(200, 'EUR')), findsOneWidget);
+      expect(find.text(_headline(100, 'EUR')), findsOneWidget);
+      expect(find.text(_headline(11700, 'RSD')), findsOneWidget);
+
+      // The columns below still cost ten walks of every account, and still
+      // wait to be asked for.
       expect(find.text(l10n.metricBalance), findsNothing);
       expect(find.textContaining(_amount(200, 'EUR')), findsNothing);
+    });
+
+    testWidgets('does not print its total twice once open', (tester) async {
+      await _pumpSummary(tester);
+      final l10n = await loadL10n();
+
+      await _expand(tester, l10n.totalNetWorth);
+
+      expect(find.text(_headline(200, 'EUR')), findsNothing);
+      expect(find.textContaining(_amount(200, 'EUR')), findsOneWidget);
     });
 
     testWidgets('totals every account into the selected currency once the net '
@@ -183,6 +214,50 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining(_amount(200, 'EUR')), findsOneWidget);
+    });
+
+    // Three columns of money do not fit a phone. They used to sit in a row
+    // that scrolled sideways, which reads as clipped text rather than as
+    // something scrollable: the change figure was off the right edge with
+    // nothing on screen saying so.
+    testWidgets('stacks the metric columns on a phone-width screen', (
+      tester,
+    ) async {
+      await _pumpSummary(tester, surfaceSize: const Size(400, 1200));
+      final l10n = await loadL10n();
+
+      await _expand(tester, l10n.totalNetWorth);
+
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is SingleChildScrollView &&
+              widget.scrollDirection == Axis.horizontal,
+        ),
+        findsNothing,
+      );
+      expect(find.textContaining(_amount(200, 'EUR')), findsOneWidget);
+    });
+
+    // The zero check compared the column's own label against the literal
+    // 'Balance', and that label comes out of the translations: in every locale
+    // but English a balance of zero took the column off the card.
+    testWidgets('keeps a zero balance column in another language', (
+      tester,
+    ) async {
+      await _pumpSummary(
+        tester,
+        accountsState: _accountsState(
+          accounts: [_account(id: 'eur', currencyCode: 'EUR', balance: 0)],
+        ),
+        locale: const Locale('ru'),
+      );
+      final l10n = await loadL10n(const Locale('ru'));
+
+      await _expand(tester, l10n.totalNetWorth);
+
+      expect(find.text(l10n.metricBalance), findsWidgets);
+      expect(find.textContaining(_amount(0, 'EUR')), findsWidgets);
     });
   });
 }

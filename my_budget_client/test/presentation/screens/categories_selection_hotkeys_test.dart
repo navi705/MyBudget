@@ -434,7 +434,7 @@ void main() {
     // a guard that only accepted `CategoriesLoadSuccess` would drop every one
     // of them while they were still visible and pressable.
     CategoriesState pending() => CategoryDeletionConfirmationNeeded(
-      categoryToDelete: _groceries,
+      categoriesToDelete: [_groceries],
       allCategories: [_groceries, _rent],
       lastSuccessState: _loaded(selectionMode: true, selected: const {'c1'}),
     );

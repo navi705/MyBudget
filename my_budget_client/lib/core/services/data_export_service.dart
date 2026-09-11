@@ -7,6 +7,7 @@ import 'package:csv/csv.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:my_budget_client/core/database/app_database.dart';
+import 'package:my_budget_client/core/sync/device_local_settings.dart';
 import 'package:path_provider/path_provider.dart'; // Needed for temp file on mobile share path
 import 'package:share_plus/share_plus.dart'; // Mobile sharing; file_picker is used for desktop
 
@@ -62,7 +63,24 @@ class DataExportService {
     // Missing tables in previous version
     final languages = await _db.select(_db.languages).get();
     final inflationRates = await _db.select(_db.inflationRates).get();
-    final settings = await _db.select(_db.settings).get();
+    // Everything except the handful of rows that describe THIS install.
+    //
+    // The settings table is keyed by `key` alone, so a backup carrying
+    // `local_device_id` hands the restoring device the exporting device's
+    // identity. Two installs answering to one id is not a cosmetic problem:
+    // the server skips the doorbell for the device that pushed, so the twin is
+    // skipped with it and never hears that anything changed - which is
+    // real-time sync silently reduced to the five-minute fallback timer - and
+    // the last-write-wins tie-break compares device ids, so a tie between them
+    // cannot be broken. `server_sync_token` has no business in a file that
+    // gets mailed around either. [kDeviceLocalSettingKeys] is the same set
+    // both sync engines already filter on; a backup is the third way out of
+    // this device and was the one left open.
+    final settings =
+        await (_db.select(_db.settings)..where(
+              (s) => s.key.isNotIn(kDeviceLocalSettingKeys.toList()),
+            ))
+            .get();
     final customThemes = await _db.select(_db.customThemes).get();
     final customDataSources = await _db.select(_db.customDataSources).get();
     final apiSettings = await _db.select(_db.apiSettingsTable).get();

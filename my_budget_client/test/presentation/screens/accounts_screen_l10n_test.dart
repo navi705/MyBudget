@@ -14,6 +14,7 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_budget_client/domain/entities/account.dart';
 import 'package:my_budget_client/domain/entities/account_type.dart';
 import 'package:my_budget_client/l10n/app_localizations.dart';
 import 'package:my_budget_client/presentation/blocs/accounts/accounts_bloc.dart';
@@ -28,6 +29,20 @@ import '../test_app.dart';
 const Locale _locale = Locale('ru');
 
 const _cash = AccountType(id: 'cash', name: 'Cash', languageCode: 'en');
+
+/// Two rows for the tests that need the delete confirmation.
+///
+/// The confirmation is built from the accounts the selected ids resolve to, so
+/// a selection over an empty list has nothing to confirm and opens nothing.
+Account _account(String id, String name) => Account(
+  id: id,
+  name: name,
+  balance: 100,
+  currencyCode: 'EUR',
+  currencyDesignationId: 'd1',
+  accountTypeId: 'cash',
+  creationDate: DateTime(2024, 1, 1),
+);
 
 /// The strings for [_locale] and for English side by side.
 ///
@@ -48,8 +63,9 @@ AccountsLoadSuccess _loaded({
   bool isSelectionModeActive = false,
   Set<String> selectedAccountIds = const {},
   List<AccountType> accountTypes = const [_cash],
+  List<Account> accounts = const [],
 }) => AccountsLoadSuccess(
-  accounts: const [],
+  accounts: accounts,
   accountTypes: accountTypes,
   hasReachedMax: true,
   totalCount: totalCount,
@@ -91,6 +107,10 @@ Future<_Strings> _pumpAccounts(
     aboveApp: (app) => wrapWithBlocs(
       app,
       settingsBloc: createSettingsBloc(),
+      // Account rows read both of these; the tests that pass no accounts never
+      // build a row and never touch them.
+      currencyBloc: createCurrencyBloc(),
+      stylesBloc: createStylesBloc(),
       accountsBloc: bloc,
       currencyConverterBloc: converter,
     ),
@@ -211,6 +231,7 @@ void main() {
         state: _loaded(
           isSelectionModeActive: true,
           selectedAccountIds: const {'a1', 'a2'},
+          accounts: [_account('a1', 'Checking'), _account('a2', 'Savings')],
         ),
       );
 
@@ -218,14 +239,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text(l10n.ru.deleteAccountsConfirmTitle(2)), findsOneWidget);
-      expect(find.text(l10n.ru.deleteAccountsConfirmMessage), findsOneWidget);
+      expect(find.text(l10n.ru.deleteAccountsMessage), findsOneWidget);
       expect(find.text(l10n.ru.cancelButton), findsOneWidget);
-      expect(find.text(l10n.ru.deleteAllButton), findsOneWidget);
+      expect(find.text(l10n.ru.deleteButton), findsWidgets);
 
       expect(find.text(l10n.en.deleteAccountsConfirmTitle(2)), findsNothing);
-      expect(find.text(l10n.en.deleteAccountsConfirmMessage), findsNothing);
+      expect(find.text(l10n.en.deleteAccountsMessage), findsNothing);
       expect(find.text(l10n.en.cancelButton), findsNothing);
-      expect(find.text(l10n.en.deleteAllButton), findsNothing);
       // The old literal was built by interpolation rather than by a
       // placeholder, so it could never have been translated at all.
       expect(find.text('Delete 2 accounts?'), findsNothing);

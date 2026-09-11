@@ -165,6 +165,11 @@ class _GroupedPaginatedListState<T, K>
       },
       child: CustomScrollView(
         controller: _scrollController,
+        // Draggable even when the rows do not fill the screen, so a pull-to
+        // refresh above this list still gets a gesture: a scroll view with
+        // nothing to scroll reports no notifications at all, and the pull
+        // would simply do nothing on a short list.
+        physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SuperSliverList(
             listController: _listController,

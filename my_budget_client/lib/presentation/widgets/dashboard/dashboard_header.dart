@@ -114,8 +114,10 @@ class DashboardHeader extends StatelessWidget {
             },
             showSelectedIcon: false,
             style: ButtonStyle(
-              visualDensity: VisualDensity.compact,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              // Was compact + shrinkWrap, which left the two segments about
+              // 32dp tall - well under the 48dp a finger reliably hits, and
+              // they sit side by side, so a miss picked the other one.
+              minimumSize: WidgetStateProperty.all(const Size(0, 48)),
               padding: WidgetStateProperty.all(
                 const EdgeInsets.symmetric(horizontal: 10),
               ),
@@ -215,6 +217,11 @@ class _PeriodSelectorState extends State<_PeriodSelector> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           curve: Curves.easeInOut,
+          // The text alone left the row about 40dp tall, under the 48dp a
+          // finger reliably hits. A minimum rather than a fixed height: the
+          // label grows with the system font scale and must not be capped.
+          constraints: const BoxConstraints(minHeight: 48),
+          alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
             color: _isHovered
@@ -228,13 +235,24 @@ class _PeriodSelectorState extends State<_PeriodSelector> {
               width: 1,
             ),
           ),
-          child: Text(
-            widget.title,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: colorScheme.onSurface,
-              fontSize: 18,
-              fontWeight: FontWeight.w500,
+          // The title is the full month name and the year, and the longest
+          // of them does not fit the space the shortest does: on a narrow
+          // phone "Сентябрь 2026" wrapped to a second line while every
+          // other month stayed on one, so the header changed height as the
+          // user stepped through the year. Ellipsis is not an option for a
+          // period label - a truncated year says nothing - so it shrinks to
+          // fit instead, the same way the day cells and the period summary
+          // handle their own overflow.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              widget.title,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: colorScheme.onSurface,
+                fontSize: 18,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         ),

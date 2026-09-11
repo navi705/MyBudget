@@ -1,3 +1,4 @@
+import 'package:my_budget_client/core/theme/money_colors.dart';
 import 'package:my_budget_client/core/utils/platform/platform_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -147,11 +148,36 @@ class _SmsSettingsContent extends StatelessWidget {
             onEdit: () => _showPresetEditor(context, preset),
             onDelete: preset.isBuiltIn
                 ? null
-                : () {
-                    context.read<SmsBloc>().add(DeleteSmsPreset(preset.id));
-                  },
+                : () => _confirmDeletePreset(context, preset),
           );
         },
+      ),
+    );
+  }
+
+  void _confirmDeletePreset(BuildContext context, SmsPreset preset) {
+    DialogUtils.showAppDialog(
+      context: context,
+      resizeToAvoidBottomInset: false,
+      child: AlertDialog(
+        title: Text(context.l10n.smsDeletePresetTitle),
+        content: Text(context.l10n.smsDeletePresetMessage(preset.name)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.l10n.cancelButton),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              context.read<SmsBloc>().add(DeleteSmsPreset(preset.id));
+            },
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: Text(context.l10n.deleteButton),
+          ),
+        ],
       ),
     );
   }
@@ -532,7 +558,13 @@ class _SmsPresetEditorScreenState extends State<SmsPresetEditorScreen> {
                               return const SizedBox.shrink();
                             },
                           ),
-                          Text(account.name),
+                          Expanded(
+                            child: Text(
+                              account.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                         ],
                       ),
                       stringGetter: (account) => account.name,
@@ -555,9 +587,13 @@ class _SmsPresetEditorScreenState extends State<SmsPresetEditorScreen> {
                             padding: const EdgeInsetsDirectional.only(end: 12),
                             child: BudgetIcon(style: style, radius: 12),
                           ),
-                        Text(
-                          selectedAccount?.name ??
-                              context.l10n.selectAccountTitle,
+                        Expanded(
+                          child: Text(
+                            selectedAccount?.name ??
+                                context.l10n.selectAccountTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ],
                     ),
@@ -614,7 +650,13 @@ class _SmsPresetEditorScreenState extends State<SmsPresetEditorScreen> {
                               return const SizedBox.shrink();
                             },
                           ),
-                          Text(category.name),
+                          Expanded(
+                            child: Text(
+                              category.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                         ],
                       ),
                       stringGetter: (category) => category.name,
@@ -637,9 +679,13 @@ class _SmsPresetEditorScreenState extends State<SmsPresetEditorScreen> {
                             padding: const EdgeInsetsDirectional.only(end: 12),
                             child: BudgetIcon(style: style, radius: 12),
                           ),
-                        Text(
-                          selectedCategory?.name ??
-                              context.l10n.selectCategoryTitle,
+                        Expanded(
+                          child: Text(
+                            selectedCategory?.name ??
+                                context.l10n.selectCategoryTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ],
                     ),
@@ -670,7 +716,10 @@ class _SmsPresetEditorScreenState extends State<SmsPresetEditorScreen> {
             if (!canImport)
               Text(
                 context.l10n.smsSelectDefaultsFirst,
-                style: const TextStyle(color: Colors.red, fontSize: 12),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.error,
+                  fontSize: 12,
+                ),
               ),
           ],
         ),
@@ -750,7 +799,7 @@ class _SmsPresetEditorScreenState extends State<SmsPresetEditorScreen> {
                   context.l10n.smsImportSuccessCount(
                     state.createdTransactionsCount,
                   ),
-                  style: const TextStyle(color: Colors.green),
+                  style: TextStyle(color: MoneyColors.of(context).inflow),
                 ),
               if (state.duplicateTransactionsCount > 0)
                 Text(
@@ -760,6 +809,16 @@ class _SmsPresetEditorScreenState extends State<SmsPresetEditorScreen> {
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
+                ),
+              // The third kind of nothing, and the only one the counters
+              // above cannot say: an import where every message matched and
+              // none of them saved wrote this field and then showed a blank
+              // panel, which reads exactly like an inbox with no messages in
+              // it.
+              if (state.importError != null)
+                Text(
+                  context.l10n.importErrorLabel(state.importError!),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
             ];
             if (lines.isEmpty) return const SizedBox.shrink();
@@ -817,9 +876,9 @@ class _SmsPresetEditorScreenState extends State<SmsPresetEditorScreen> {
                         rule.type == TransactionType.income
                             ? Icons.arrow_downward
                             : Icons.arrow_upward,
-                        color: rule.type == TransactionType.income
-                            ? Colors.green
-                            : Colors.red,
+                        color: MoneyColors.of(context).forDirection(
+                          isIncome: rule.type == TransactionType.income,
+                        ),
                       ),
                       title: Row(
                         children: [
@@ -853,10 +912,7 @@ class _SmsPresetEditorScreenState extends State<SmsPresetEditorScreen> {
                           : IconButton(
                               icon: const Icon(Icons.delete),
                               tooltip: context.l10n.deleteButton,
-                              onPressed: () {
-                                setState(() => _rules.removeAt(index));
-                                if (isEditing) _savePreset(pop: false);
-                              },
+                              onPressed: () => _confirmDeleteRule(index),
                             ),
                     );
                   },
@@ -883,6 +939,34 @@ class _SmsPresetEditorScreenState extends State<SmsPresetEditorScreen> {
       setState(() => _rules.add(rule));
       if (isEditing) _savePreset(pop: false);
     }
+  }
+
+  void _confirmDeleteRule(int index) {
+    DialogUtils.showAppDialog(
+      context: context,
+      resizeToAvoidBottomInset: false,
+      child: AlertDialog(
+        title: Text(context.l10n.smsDeleteRuleTitle),
+        content: Text(context.l10n.smsDeleteRuleMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.l10n.cancelButton),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              setState(() => _rules.removeAt(index));
+              if (isEditing) _savePreset(pop: false);
+            },
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: Text(context.l10n.deleteButton),
+          ),
+        ],
+      ),
+    );
   }
 
   void _savePreset({bool pop = true}) {
@@ -967,10 +1051,7 @@ class _SmsPresetEditorScreenState extends State<SmsPresetEditorScreen> {
                       trailing: IconButton(
                         icon: const Icon(Icons.delete),
                         tooltip: context.l10n.deleteButton,
-                        onPressed: () {
-                          setState(() => _categoryKeywords.removeAt(index));
-                          if (isEditing) _savePreset(pop: false);
-                        },
+                        onPressed: () => _confirmDeleteKeyword(index),
                       ),
                     ),
                   );
@@ -998,6 +1079,34 @@ class _SmsPresetEditorScreenState extends State<SmsPresetEditorScreen> {
       setState(() => _categoryKeywords.add(result));
       if (isEditing) _savePreset(pop: false);
     }
+  }
+
+  void _confirmDeleteKeyword(int index) {
+    DialogUtils.showAppDialog(
+      context: context,
+      resizeToAvoidBottomInset: false,
+      child: AlertDialog(
+        title: Text(context.l10n.smsDeleteKeywordTitle),
+        content: Text(context.l10n.smsDeleteKeywordMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.l10n.cancelButton),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              setState(() => _categoryKeywords.removeAt(index));
+              if (isEditing) _savePreset(pop: false);
+            },
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: Text(context.l10n.deleteButton),
+          ),
+        ],
+      ),
+    );
   }
 }
 

@@ -173,9 +173,24 @@ class _CurrencySelectionDialogState extends State<CurrencySelectionDialog> {
               ),
             ),
             Expanded(
-              child: ListView.builder(
-                itemCount: rows.length,
-                itemBuilder: (context, index) {
+              child: rows.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Text(
+                          widget.allCurrencies.isEmpty
+                              ? l10n.noCurrenciesAvailable
+                              : l10n.selectDialogNoMatches,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.hintColor,
+                          ),
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: rows.length,
+                      itemBuilder: (context, index) {
                   final row = rows[index];
                   if (row is String) {
                     return Padding(

@@ -269,7 +269,13 @@ class _ImportViewState extends State<_ImportView> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              style: FilledButton.styleFrom(backgroundColor: Colors.red),
+              // Explicit foreground too: a filled button only overriding
+              // backgroundColor keeps the default foreground, which can be
+              // unreadable (or vanish) against colorScheme.error.
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error,
+                foregroundColor: Theme.of(context).colorScheme.onError,
+              ),
               child: Text(l10n.restoreOverwriteButton),
             ),
           ],
@@ -283,11 +289,18 @@ class _ImportViewState extends State<_ImportView> {
       final title = l10n.filePickerChooserTitle;
       final success = await service.importData(isCsv, title: title);
 
-      if (mounted && success) {
-        if (mounted) {
+      if (mounted) {
+        // A `false` result (cancelled file picker) used to fall through both
+        // branches and leave the button looking dead, same failure as
+        // settings_screen.dart's _exportData used to have.
+        if (success) {
           ScaffoldMessenger.of(
             context,
           ).showSnackBar(SnackBar(content: Text(l10n.importSuccess)));
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(l10n.importFailed(l10n.cancelButton))),
+          );
         }
       }
     } catch (e) {
@@ -706,7 +719,9 @@ class _ImportViewState extends State<_ImportView> {
 
               return Card(
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                color: resolution != null ? Colors.grey.shade300 : null,
+                color: resolution != null
+                    ? Theme.of(context).colorScheme.surfaceContainerHighest
+                    : null,
                 child: Padding(
                   padding: const EdgeInsets.all(16.0),
                   child: Column(

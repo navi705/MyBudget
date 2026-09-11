@@ -39,18 +39,23 @@ class DeleteCategory extends CategoriesEvent {
 }
 
 class DeleteCategoryConfirmed extends CategoriesEvent {
-  final Category categoryToDelete;
+  /// The categories the confirmation was shown for: one row, or a selection.
+  final List<Category> categoriesToDelete;
   final bool deleteTransactions;
   final String? newCategoryId;
 
   const DeleteCategoryConfirmed({
-    required this.categoryToDelete,
+    required this.categoriesToDelete,
     required this.deleteTransactions,
     this.newCategoryId,
   });
 
   @override
-  List<Object> get props => [categoryToDelete, deleteTransactions];
+  List<Object?> get props => [
+    categoriesToDelete,
+    deleteTransactions,
+    newCategoryId,
+  ];
 }
 
 class FilterCategoriesByType extends CategoriesEvent {

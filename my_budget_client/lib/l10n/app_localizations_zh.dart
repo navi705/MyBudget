@@ -198,6 +198,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get contextMenuAddTransaction => '添加交易';
 
   @override
+  String get contextMenuShowTransactions => '查看交易';
+
+  @override
   String get addTransactionDescription => '创建新交易';
 
   @override
@@ -842,6 +845,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get addCustomSourceTitle => '添加自定义来源';
+
+  @override
+  String get deleteCustomSourceTitle => '删除自定义来源？';
+
+  @override
+  String deleteCustomSourceMessage(String name) {
+    return '确定要删除$name吗？';
+  }
 
   @override
   String get addressFormatsHelp => '地址格式：\n• 192.168.1.10 (IP)\n• localhost 或 api.my.com\n• http://myserver.com';
@@ -1549,6 +1560,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get deleteCategoryMessage => '此分类有关联交易。您希望怎么做？';
 
   @override
+  String get deleteCategoriesMessage => '这些分类有关联交易。您希望怎么做？';
+
+  @override
   String get deleteCategoryReassign => '将交易重新分配到另一个分类';
 
   @override
@@ -1564,6 +1578,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get deleteAccountMessage => '此账户可能有相关交易。您希望怎么做？';
+
+  @override
+  String get deleteAccountsMessage => '这些账户可能有相关交易。您希望怎么做？';
+
+  @override
+  String get unsavedChangesTitle => '放弃更改？';
+
+  @override
+  String get unsavedChangesMessage => '此表单有未保存的更改。现在离开将会丢失这些更改。';
+
+  @override
+  String get keepEditingButton => '继续编辑';
+
+  @override
+  String get discardChangesButton => '放弃';
 
   @override
   String get deleteAccountReassign => '将交易重新分配到另一个账户';
@@ -1773,6 +1802,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hkActionDashboardTab3 => '余额标签页';
+
+  @override
+  String get hkActionDashboardTab4 => '预测标签页';
 
   @override
   String get hkActionDataTab1 => '汇率';
@@ -2005,6 +2037,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get smsSelectCategoryHint => '选择分类';
 
   @override
+  String get smsDeletePresetTitle => '删除预设？';
+
+  @override
+  String smsDeletePresetMessage(String name) {
+    return '删除$name及其所有规则和关键词？';
+  }
+
+  @override
+  String get smsDeleteRuleTitle => '删除规则？';
+
+  @override
+  String get smsDeleteRuleMessage => '确定要删除此规则吗？';
+
+  @override
+  String get smsDeleteKeywordTitle => '删除关键词？';
+
+  @override
+  String get smsDeleteKeywordMessage => '确定要删除此关键词吗？';
+
+  @override
   String get dshSelectDateDescription => '打开日历以选择特定日期或范围';
 
   @override
@@ -2168,6 +2220,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get exchUpdatePresetMessage => '为选中的项目输入新的预设 ID:';
+
+  @override
+  String get exchDeletePresetTitle => '删除预设？';
+
+  @override
+  String exchDeletePresetMessage(int preset) {
+    return '删除预设 $preset？它将从所有使用它的地方删除，而不仅仅是此交易。';
+  }
 
   @override
   String dashboardUnconvertibleCurrencies(String currencies) {
@@ -2416,4 +2476,66 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get removeFavoriteCurrencyTooltip => '从收藏中移除';
+
+  @override
+  String get dashboardForecastTab => '预测';
+
+  @override
+  String get dashboardForecastTooltip => '余额预测';
+
+  @override
+  String get dashboardForecastDescription => '根据自身趋势推算余额';
+
+  @override
+  String get forecastModelLinear => '线性';
+
+  @override
+  String get forecastModelCompound => '复利';
+
+  @override
+  String get forecastCompoundUnavailable => '复利增长要求余额从未降到零';
+
+  @override
+  String get forecastCompoundContributions => '复利增长需要账户自身产生收益；该余额靠你的存入增长';
+
+  @override
+  String get forecastNotEnoughHistory => '历史数据不足，无法拟合趋势';
+
+  @override
+  String get forecastNotEnoughHistoryHint => '记录几个月的交易后，这里就会显示。';
+
+  @override
+  String get forecastHorizon1Year => '1 年后';
+
+  @override
+  String get forecastHorizon5Years => '5 年后';
+
+  @override
+  String get forecastHorizon10Years => '10 年后';
+
+  @override
+  String get forecastPerMonthLabel => '每月';
+
+  @override
+  String get forecastFitLabel => '拟合度';
+
+  @override
+  String get forecastHistoryLabel => '历史';
+
+  @override
+  String forecastHistoryMonths(Object months) {
+    return '$months 个月';
+  }
+
+  @override
+  String get forecastWeakFit => '余额波动过于不规则，此趋势参考价值有限。请把上面的数字当作区间，而非确定值。';
+
+  @override
+  String get forecastLegendHistory => '历史';
+
+  @override
+  String get forecastLegendTrend => '趋势';
+
+  @override
+  String get forecastLegendRange => '区间';
 }

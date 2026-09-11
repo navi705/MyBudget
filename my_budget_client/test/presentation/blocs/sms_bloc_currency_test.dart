@@ -326,6 +326,85 @@ void main() {
       },
     );
 
+    // A conversion is a guess twice over - that the money landed in this
+    // account and not one held in the currency the message names, and that the
+    // rate on file is the one the bank used - and it multiplies. Six incoming
+    // transfers imported this way put ~6.2M RSD that was never there into one
+    // balance, silently. The row is still written; it now asks to be looked at.
+    //
+    // Both tests below run against a preset whose rule names its own category,
+    // so the parser is not already asking for review on that count: the
+    // conversion is then the only thing that can raise the flag.
+    const categorisedPreset = SmsPreset(
+      id: 'preset-1',
+      name: 'Test bank',
+      senderFilter: 'TestBank',
+      defaultAccountId: 'acc-rsd',
+      defaultCategoryId: 'cat-1',
+      rules: [
+        SmsParsingRule(
+          id: 'rule-1',
+          type: TransactionType.expense,
+          matchPattern: r'Kupovina',
+          amountPattern: r'Kupovina\s+([\d.,]+)',
+          currencyPattern: r'\b(USD|EUR|RSD)\b',
+          categoryId: 'cat-1',
+        ),
+      ],
+    );
+
+    test('queues a converted transaction for review', () async {
+      final smsRepository = _FakeSmsRepository(presets: const [
+        categorisedPreset,
+      ]);
+      final transactionRepository = _FakeTransactionRepository();
+      final bloc = buildBloc(
+        smsRepository: smsRepository,
+        transactionRepository: transactionRepository,
+        rate: 117.0,
+      );
+
+      smsRepository.incoming.add(foreignSms);
+      await pumpEventQueue();
+
+      final tx = transactionRepository.added.single;
+      expect(tx.exchangeRate, 117.0);
+      expect(tx.needsReview, isTrue);
+
+      await bloc.close();
+      await smsRepository.incoming.close();
+    });
+
+    test('leaves a message in the account currency out of the queue', () async {
+      final smsRepository = _FakeSmsRepository(presets: const [
+        categorisedPreset,
+      ]);
+      final transactionRepository = _FakeTransactionRepository();
+      final bloc = buildBloc(
+        smsRepository: smsRepository,
+        transactionRepository: transactionRepository,
+        rate: 117.0,
+      );
+
+      // Same currency as the account: nothing is multiplied, so there is
+      // nothing here for a person to check that the rule did not already know.
+      smsRepository.incoming.add(
+        SmsMessage(
+          sender: 'TestBank',
+          body: 'Kupovina 100.00 RSD na racunu 1234',
+          date: DateTime(2024, 5, 17),
+        ),
+      );
+      await pumpEventQueue();
+
+      final tx = transactionRepository.added.single;
+      expect(tx.exchangeRate, isNull);
+      expect(tx.needsReview, isFalse);
+
+      await bloc.close();
+      await smsRepository.incoming.close();
+    });
+
     test(
       'does not emit for an SMS that lands while the bloc is closing',
       () async {

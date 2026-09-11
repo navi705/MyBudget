@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:my_budget_client/core/theme/money_colors.dart';
+import 'package:my_budget_client/core/utils/date_display.dart';
 import 'package:my_budget_client/domain/entities/inflation_rate.dart';
 import 'package:my_budget_client/presentation/blocs/inflation/inflation_bloc.dart';
 import 'package:my_budget_client/presentation/widgets/generic/grouped_paginated_list.dart';
@@ -218,11 +219,11 @@ class InflationView extends StatelessWidget {
           },
           child: Row(
             children: [
-              const Icon(Icons.delete, color: Colors.red),
+              Icon(Icons.delete, color: Theme.of(context).colorScheme.error),
               const SizedBox(width: 8),
               Text(
                 l10n.contextMenuDelete,
-                style: const TextStyle(color: Colors.red),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ],
           ),
@@ -254,7 +255,7 @@ class InflationView extends StatelessWidget {
             },
             child: Text(
               l10n.deleteButton,
-              style: const TextStyle(color: Colors.red),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),
         ],
@@ -310,7 +311,7 @@ class _InflationListItem extends StatelessWidget {
             '$countryName (${l10n.exchPresetValue(item.preset)})',
             style: const TextStyle(fontWeight: FontWeight.w500),
           ),
-          subtitle: Text(DateFormat.yMMMMd().format(item.date)),
+          subtitle: Text(DateDisplay.long(context, item.date)),
           trailing: Text(
             '${item.percent > 0 ? '+' : ''}${item.percent.toStringAsFixed(2)}%',
             style: theme.textTheme.bodyLarge?.copyWith(

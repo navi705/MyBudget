@@ -1,7 +1,12 @@
 part of 'accounts_bloc.dart';
 
 abstract class AccountsState extends Equatable {
-  final Account? recentlyDeletedAccount;
+  /// The accounts the last delete removed, offered back through Undo.
+  ///
+  /// A list rather than one account because a delete of a selection is
+  /// the same action as a delete of one row and gets the same Undo; the
+  /// single field this replaced left bulk deletes with no way back.
+  final List<Account>? recentlyDeletedAccounts;
   final DateTime activeDate;
   final DateStep dateStep;
   final AccountFilters filters;
@@ -14,7 +19,7 @@ abstract class AccountsState extends Equatable {
   final String? error;
 
   const AccountsState({
-    this.recentlyDeletedAccount,
+    this.recentlyDeletedAccounts,
     required this.activeDate,
     this.dateStep = DateStep.month,
     this.filters = const AccountFilters(sort: Sort.descending),
@@ -23,7 +28,7 @@ abstract class AccountsState extends Equatable {
 
   @override
   List<Object?> get props => [
-    recentlyDeletedAccount,
+    recentlyDeletedAccounts,
     activeDate,
     dateStep,
     filters,
@@ -31,8 +36,8 @@ abstract class AccountsState extends Equatable {
   ];
 
   AccountsState copyWith({
-    Account? recentlyDeletedAccount,
-    bool clearRecentlyDeletedAccount = false,
+    List<Account>? recentlyDeletedAccounts,
+    bool clearRecentlyDeletedAccounts = false,
     DateTime? activeDate,
     DateStep? dateStep,
     AccountFilters? filters,
@@ -80,8 +85,8 @@ class AccountsInitial extends AccountsState {
 
   @override
   AccountsInitial copyWith({
-    Account? recentlyDeletedAccount,
-    bool clearRecentlyDeletedAccount = false,
+    List<Account>? recentlyDeletedAccounts,
+    bool clearRecentlyDeletedAccounts = false,
     DateTime? activeDate,
     DateStep? dateStep,
     AccountFilters? filters,
@@ -95,7 +100,7 @@ class AccountsInitial extends AccountsState {
 
 class AccountsLoadInProgress extends AccountsState {
   const AccountsLoadInProgress({
-    super.recentlyDeletedAccount,
+    super.recentlyDeletedAccounts,
     required super.activeDate,
     super.dateStep,
     super.filters,
@@ -107,8 +112,8 @@ class AccountsLoadInProgress extends AccountsState {
 
   @override
   AccountsLoadInProgress copyWith({
-    Account? recentlyDeletedAccount,
-    bool clearRecentlyDeletedAccount = false,
+    List<Account>? recentlyDeletedAccounts,
+    bool clearRecentlyDeletedAccounts = false,
     DateTime? activeDate,
     DateStep? dateStep,
     AccountFilters? filters,
@@ -116,9 +121,9 @@ class AccountsLoadInProgress extends AccountsState {
     bool clearError = false,
   }) {
     return AccountsLoadInProgress(
-      recentlyDeletedAccount: clearRecentlyDeletedAccount
+      recentlyDeletedAccounts: clearRecentlyDeletedAccounts
           ? null
-          : (recentlyDeletedAccount ?? this.recentlyDeletedAccount),
+          : (recentlyDeletedAccounts ?? this.recentlyDeletedAccounts),
       activeDate: activeDate ?? this.activeDate,
       dateStep: dateStep ?? this.dateStep,
       filters: filters ?? this.filters,
@@ -196,7 +201,7 @@ class AccountsLoadSuccess extends AccountsState {
     required this.hasReachedMax,
     required this.totalCount,
     this.sortAscending = false,
-    super.recentlyDeletedAccount,
+    super.recentlyDeletedAccounts,
     this.historicalBalances = const {},
     this.isHistorical = false,
     this.isSelectionModeActive = false,
@@ -235,8 +240,8 @@ class AccountsLoadSuccess extends AccountsState {
     bool? hasReachedMax,
     int? totalCount,
     bool? sortAscending,
-    Account? recentlyDeletedAccount,
-    bool clearRecentlyDeletedAccount = false,
+    List<Account>? recentlyDeletedAccounts,
+    bool clearRecentlyDeletedAccounts = false,
     Map<String, double>? historicalBalances,
     bool? isHistorical,
     bool? isSelectionModeActive,
@@ -280,9 +285,9 @@ class AccountsLoadSuccess extends AccountsState {
       hasReachedMax: hasReachedMax ?? this.hasReachedMax,
       totalCount: totalCount ?? this.totalCount,
       sortAscending: sortAscending ?? this.sortAscending,
-      recentlyDeletedAccount: clearRecentlyDeletedAccount
+      recentlyDeletedAccounts: clearRecentlyDeletedAccounts
           ? null
-          : (recentlyDeletedAccount ?? this.recentlyDeletedAccount),
+          : (recentlyDeletedAccounts ?? this.recentlyDeletedAccounts),
       historicalBalances: historicalBalances ?? this.historicalBalances,
       isHistorical: isHistorical ?? this.isHistorical,
       isSelectionModeActive:
@@ -326,7 +331,7 @@ class AccountsLoadSuccess extends AccountsState {
     hasReachedMax,
     totalCount,
     sortAscending,
-    recentlyDeletedAccount,
+    recentlyDeletedAccounts,
     historicalBalances,
     isHistorical,
     isSelectionModeActive,
@@ -362,7 +367,7 @@ class AccountsLoadSuccess extends AccountsState {
 
 class AccountsLoadFailure extends AccountsState {
   const AccountsLoadFailure({
-    super.recentlyDeletedAccount,
+    super.recentlyDeletedAccounts,
     required super.activeDate,
     super.dateStep,
     super.filters,
@@ -371,8 +376,8 @@ class AccountsLoadFailure extends AccountsState {
 
   @override
   AccountsLoadFailure copyWith({
-    Account? recentlyDeletedAccount,
-    bool clearRecentlyDeletedAccount = false,
+    List<Account>? recentlyDeletedAccounts,
+    bool clearRecentlyDeletedAccounts = false,
     DateTime? activeDate,
     DateStep? dateStep,
     AccountFilters? filters,
@@ -380,9 +385,9 @@ class AccountsLoadFailure extends AccountsState {
     bool clearError = false,
   }) {
     return AccountsLoadFailure(
-      recentlyDeletedAccount: clearRecentlyDeletedAccount
+      recentlyDeletedAccounts: clearRecentlyDeletedAccounts
           ? null
-          : (recentlyDeletedAccount ?? this.recentlyDeletedAccount),
+          : (recentlyDeletedAccounts ?? this.recentlyDeletedAccounts),
       activeDate: activeDate ?? this.activeDate,
       dateStep: dateStep ?? this.dateStep,
       filters: filters ?? this.filters,

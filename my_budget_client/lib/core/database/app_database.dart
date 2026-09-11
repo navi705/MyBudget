@@ -3206,6 +3206,135 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
     debugPrint('[PERF] SQL Optimized Aggregation: ${sw.elapsedMilliseconds}ms');
     return categoryTotals;
   }
+
+  /// What the transactions of each month add up to, priced in
+  /// [mainCurrencyCode].
+  ///
+  /// One row per month, which is the whole point: the Forecast tab needs years
+  /// of history to fit a trend through, and the day-by-day walk-back the
+  /// dashboard uses would have to run over every day of them. This is a single
+  /// grouped scan.
+  ///
+  /// Summed with the same expression the balances use - the plain amount, fees
+  /// included in it, soft-deleted rows left out - so a series walked back from
+  /// today's balance lands on the figure the accounts screen would have shown
+  /// for that month. Transfers cancel on their own: both legs are transactions,
+  /// and they carry opposite signs.
+  ///
+  /// The month buckets are cut in UTC, so a transaction stamped within a few
+  /// hours of midnight on the 1st can fall into the month before. That moves
+  /// one amount between two adjacent points of a multi-year trend line, which
+  /// is below the resolution of anything this feeds.
+  Future<Map<DateTime, double>> getMonthlyNetFlowsInMainCurrency({
+    required String mainCurrencyCode,
+    DateTime? dateFrom,
+    DateTime? dateTo,
+  }) async {
+    final sw = Stopwatch()..start();
+
+    final variables = <Variable>[];
+    final whereConditions = <String>['t.is_deleted = 0'];
+
+    if (dateFrom != null) {
+      whereConditions.add('t.date >= ?');
+      variables.add(Variable(dateFrom));
+    }
+    if (dateTo != null) {
+      whereConditions.add('t.date <= ?');
+      variables.add(Variable(dateTo));
+    }
+
+    // The rate in effect on the day of the transaction, reaching forward only
+    // for a transaction older than any rate this database holds. Identical to
+    // the lookup in [getCategoryTotalsInMainCurrency] and to
+    // CurrencyConverter.resolveRate, so two screens cannot disagree about the
+    // same month.
+    String rateFactor(String fromExpr, String toExpr) =>
+        '''
+            COALESCE(
+              (SELECT r.rate FROM exchange_rates r
+                WHERE r.from_currency_code = $fromExpr
+                  AND r.to_currency_code = $toExpr
+                  AND r.date <= t.date
+                ORDER BY r.date DESC LIMIT 1),
+              (SELECT r.rate FROM exchange_rates r
+                WHERE r.from_currency_code = $fromExpr
+                  AND r.to_currency_code = $toExpr
+                ORDER BY r.date ASC LIMIT 1),
+              (SELECT 1.0 / r.rate FROM exchange_rates r
+                WHERE r.from_currency_code = $toExpr
+                  AND r.to_currency_code = $fromExpr
+                  AND r.rate > 0
+                  AND r.date <= t.date
+                ORDER BY r.date DESC LIMIT 1),
+              (SELECT 1.0 / r.rate FROM exchange_rates r
+                WHERE r.from_currency_code = $toExpr
+                  AND r.to_currency_code = $fromExpr
+                  AND r.rate > 0
+                ORDER BY r.date ASC LIMIT 1),
+              1.0
+            )''';
+
+    final mainLiteral = "'${mainCurrencyCode.replaceAll("'", "''")}'";
+
+    // Rows already in the main currency and carrying minor units add up in
+    // integers, with no rate and no rounding. Everything else has to be
+    // multiplied and cannot be.
+    final exactBranch =
+        't.currency_code = $mainLiteral AND t.amount_minor IS NOT NULL';
+
+    final sql =
+        '''
+      SELECT
+        CAST(strftime('%Y', t.date, 'unixepoch') AS INTEGER) AS bucketYear,
+        CAST(strftime('%m', t.date, 'unixepoch') AS INTEGER) AS bucketMonth,
+        COALESCE(SUM(CASE WHEN $exactBranch THEN t.amount_minor END), 0)
+          AS exactMinor,
+        COALESCE(
+          SUM(
+            CASE
+              WHEN $exactBranch THEN 0.0
+              WHEN t.currency_code = $mainLiteral THEN t.amount
+              ELSE t.amount
+                * CASE WHEN t.currency_code = 'EUR' THEN 1.0
+                       ELSE ${rateFactor('t.currency_code', "'EUR'")} END
+                * CASE WHEN $mainLiteral = 'EUR' THEN 1.0
+                       ELSE ${rateFactor("'EUR'", mainLiteral)} END
+            END
+          ),
+          0.0
+        ) AS approxTotal
+      FROM transactions t
+      WHERE ${whereConditions.join(' AND ')}
+      GROUP BY bucketYear, bucketMonth
+    ''';
+
+    final rows = await customSelect(sql, variables: variables).get();
+
+    final scale = CurrencyPrecision.scaleFor(
+      CurrencyPrecision.decimalsFor(mainCurrencyCode),
+    ).toDouble();
+
+    final flows = <DateTime, double>{};
+    for (final row in rows) {
+      // Built here rather than in SQL: the caller keys its series on local
+      // month starts, and a string returned by strftime would have to be
+      // parsed back into one anyway.
+      final month = DateTime(
+        row.read<int>('bucketYear'),
+        row.read<int>('bucketMonth'),
+        1,
+      );
+      flows[month] =
+          row.read<int>('exactMinor') / scale + row.read<double>('approxTotal');
+    }
+
+    debugPrint(
+      '[PERF] Monthly net flows (${flows.length} months): '
+      '${sw.elapsedMilliseconds}ms',
+    );
+    return flows;
+  }
 }
 
 class GroupedTransactionTotal {
@@ -5016,6 +5145,38 @@ class AppDatabase extends _$AppDatabase {
   Future<void> queueEverythingForPush() =>
       _queueRowsForPush(syncPushQueueTables);
 
+  /// Takes the bundled rate history back out of the push queue.
+  ///
+  /// The v20 to v21 upgrade did this once, for the entries the v12 to v13
+  /// upgrade had seeded. It is a method rather than a line of that migration
+  /// because a second path fills the queue with the same reference data:
+  /// restoring a full backup inserts every rate the file carries through the
+  /// ordinary insert trigger, and a backup taken before the bundle was trimmed
+  /// carries ~192k of them. The queue drains oldest first, so those entries sit
+  /// in front of every transaction the person actually entered.
+  ///
+  /// Recognised by shape, not by origin - see [seededExchangeRatesFilter]. A
+  /// hand-entered rate is one row carrying a stamp of its own and stays queued.
+  ///
+  /// Deleted rather than tombstoned: a queue entry is a note saying "the server
+  /// has not been told about this row", and dropping the note leaves the row
+  /// itself untouched. Nothing is lost that a later edit to that rate would not
+  /// queue again.
+  Future<int> dropSeededRatesFromPushQueue() {
+    return customUpdate(
+      '''
+      DELETE FROM sync_push_queue
+       WHERE changed_table_name = 'exchange_rates'
+         AND record_key IN (
+               SELECT ${syncPushQueueKeyExpression('exchange_rates')}
+                 FROM exchange_rates
+                WHERE $seededExchangeRatesFilter
+             )
+      ''',
+      updates: {syncPushQueue},
+    );
+  }
+
   /// Inserts one queue entry per existing row of each of [tables].
   ///
   /// Skips a table this database does not have yet - a migration test builds
@@ -5264,30 +5425,13 @@ class AppDatabase extends _$AppDatabase {
     final accountId = loser.read<String>('account_id');
     final currencyCode = loser.read<String>('currency_code');
 
-    await customUpdate(
-      'UPDATE transactions SET is_deleted = 1, modified_at = ? WHERE id = ?',
-      variables: [Variable(now), Variable(loserId)],
-      updates: {transactions},
+    await _tombstoneAndUncount(
+      id: loserId,
+      amount: amount,
+      accountId: accountId,
+      currencyCode: currencyCode,
+      now: now,
     );
-    await _logMigrationChange('transactions', loserId, 'delete', now);
-
-    // Same statement adjustBalance issues, with the sign flipped: the stored
-    // balance counted this row, and after the tombstone it must not.
-    await customUpdate(
-      'UPDATE accounts SET balance = balance - ?, '
-      'balance_minor = balance_minor - '
-      'CAST(ROUND(? * ($kMinorScaleCase)) AS INTEGER), '
-      'modified_at = ? WHERE id = ? AND currency_code = ?',
-      variables: [
-        Variable(amount),
-        Variable(amount),
-        Variable(now),
-        Variable(accountId),
-        Variable(currencyCode),
-      ],
-      updates: {accounts},
-    );
-    await _logMigrationChange('accounts', accountId, 'upsert', now);
 
     // Whatever still points at the removed row is pointed at the copy that
     // stays: a transfer whose two legs were both duplicated would otherwise
@@ -5686,6 +5830,170 @@ class AppDatabase extends _$AppDatabase {
     await _logMigrationChange('transactions', id, 'upsert', now);
   }
 
+  /// Soft-deletes one transaction and takes its amount back out of the account
+  /// balance that counted it.
+  ///
+  /// The two statements are the ones the transaction screen issues when a row
+  /// is deleted by hand, and both changes are logged for sync - a row removed
+  /// here converges on every device instead of coming back on the next pull.
+  Future<void> _tombstoneAndUncount({
+    required String id,
+    required double amount,
+    required String accountId,
+    required String currencyCode,
+    required int now,
+  }) async {
+    await customUpdate(
+      'UPDATE transactions SET is_deleted = 1, modified_at = ? WHERE id = ?',
+      variables: [Variable(now), Variable(id)],
+      updates: {transactions},
+    );
+    await _logMigrationChange('transactions', id, 'delete', now);
+
+    // Same statement adjustBalance issues, with the sign flipped: the stored
+    // balance counted this row, and after the tombstone it must not.
+    await customUpdate(
+      'UPDATE accounts SET balance = balance - ?, '
+      'balance_minor = balance_minor - '
+      'CAST(ROUND(? * ($kMinorScaleCase)) AS INTEGER), '
+      'modified_at = ? WHERE id = ? AND currency_code = ?',
+      variables: [
+        Variable(amount),
+        Variable(amount),
+        Variable(now),
+        Variable(accountId),
+        Variable(currencyCode),
+      ],
+      updates: {accounts},
+    );
+    await _logMigrationChange('accounts', accountId, 'upsert', now);
+  }
+
+  /// The six incoming transfers an import filed at 117 times their real size,
+  /// as (id, the amount the row holds, the figure the message actually named).
+  ///
+  /// The bank announces a foreign transfer in the currency it arrived in -
+  /// "priliv ... u iznosu od 5.400,00 EUR" - and the account the message was
+  /// filed against is kept in RSD. The importer read the figure, saw the
+  /// mismatch and converted it, so a 5,400 EUR transfer was written as a
+  /// 632,216.55 RSD one at the EUR-RSD rate of that day. Six messages were
+  /// read that way across eight months; together they add 6,235,899.45 RSD -
+  /// about 53,000 EUR - to a card that has never held anything like it, and
+  /// they are most of the reason the total balance reads several times over.
+  ///
+  /// Listed by id rather than found by a rule. Every rule that reaches these
+  /// six - a large income, a stamped rate, this category - reaches a genuine
+  /// salary of the same shape just as well, and nothing left in the row says
+  /// which currency the message was written in, so no rule can tell them
+  /// apart. These were identified one at a time by dividing each amount by the
+  /// rate stamped on it and recognising the result: 5,400, 2,300, 20,875.35,
+  /// 9,900, 9,900 and 4,900 EUR.
+  static const _mistypedForeignSalaries = <(String, double, double)>[
+    ('9c24ce20-7aab-4d08-b155-730c944610a0', 632216.547954, 5400), // 2024-06-21
+    ('db6750ae-a482-4183-867b-bae25c2643f3', 269254.394515, 2300), // 2024-06-25
+    // 2024-08-20
+    ('1fb877b3-7456-4a4b-ac33-a153da4c4575', 2443569.6339416294, 20875.35),
+    ('ade74661-bbb4-4ab5-9d8f-5a459b85e3f2', 1157678.566605, 9900), // 2024-12-11
+    ('7689abbd-09f9-4f2b-96c5-5a73f125226f', 1159310.180655, 9900), // 2025-01-15
+    ('f78108b4-4eaa-4da8-b67c-edb59a5149f2', 573870.1292099999, 4900), // 2025-02-18
+  ];
+
+  /// Removes the rows [_mistypedForeignSalaries] names. Returns how many were
+  /// removed.
+  ///
+  /// Each id is checked against the amount recorded beside it before anything
+  /// happens to it. An id that has since been edited, deleted, or - on any
+  /// database but the one these were read off - belongs to an unrelated row no
+  /// longer matches and is left alone, so this pass is a no-op everywhere
+  /// except where it was meant to run. Running it twice removes nothing the
+  /// second time: the first tombstone takes the row out of the match.
+  @visibleForTesting
+  Future<int> removeMistypedForeignSalaries() async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    var removed = 0;
+
+    for (final entry in _mistypedForeignSalaries) {
+      final id = entry.$1;
+      final rows = await customSelect(
+        'SELECT account_id, currency_code, amount FROM transactions '
+        'WHERE id = ? AND is_deleted = 0 AND ABS(amount - ?) < 0.001',
+        variables: [Variable(id), Variable(entry.$2)],
+        readsFrom: {transactions},
+      ).get();
+      if (rows.isEmpty) continue;
+
+      final row = rows.first;
+      await _tombstoneAndUncount(
+        id: id,
+        amount: row.read<double>('amount'),
+        accountId: row.read<String>('account_id'),
+        currencyCode: row.read<String>('currency_code'),
+        now: now,
+      );
+      removed++;
+    }
+
+    return removed;
+  }
+
+  /// Hands this install a sync identity nothing else can be holding.
+  ///
+  /// `local_device_id` lives in the settings table, which is keyed by `key`
+  /// alone, and until now the backup file carried it: exporting from one device
+  /// and restoring onto another left both installs answering to one id. That
+  /// reads as a cosmetic duplicate and is not one. The server rings the
+  /// doorbell - the `sync_available` broadcast that makes a change appear on
+  /// the other screen by itself - for every connected device EXCEPT the one
+  /// whose id pushed, because that device already has the change. With the ids
+  /// equal the twin is skipped along with it, so neither device is ever told
+  /// anything happened: real-time sync degrades silently to the five-minute
+  /// fallback timer and to pressing Sync by hand, which is what it did. The
+  /// `(modified_at, device_id)` tie-break is the second casualty - two equal
+  /// ids cannot break a tie, so a same-millisecond conflict is decided by
+  /// neither side.
+  ///
+  /// The export and the restore now leave every device-local setting where it
+  /// is (see [kDeviceLocalSettingKeys]), which stops it happening again and
+  /// does nothing for the installs already sharing an id. Nothing on a device
+  /// can tell whether ITS id is the original or the copy, so both ends take a
+  /// fresh one: two new random ids are as distinct as one new and one kept, and
+  /// this way the twin that upgrades last is not the one left broken.
+  ///
+  /// Cheap to be wrong about. The server keeps no per-device cursor - the
+  /// high-water mark is client-side - so a new id costs no re-pull, and the
+  /// `device_id` already written into existing rows is deliberately left alone:
+  /// it records who authored them, which has not changed.
+  @visibleForTesting
+  Future<String> regenerateDeviceIdentity() async {
+    final fresh = _uuid.v4();
+    await customInsert(
+      'INSERT INTO settings (key, value, modified_at) VALUES (?, ?, ?) '
+      'ON CONFLICT(key) DO UPDATE SET value = excluded.value, '
+      'modified_at = excluded.modified_at',
+      variables: [
+        Variable('local_device_id'),
+        Variable(fresh),
+        Variable(DateTime.now().millisecondsSinceEpoch),
+      ],
+      updates: {settings},
+    );
+
+    // The write is a local one and the push-queue trigger cannot know that, so
+    // it queued a row naming a key that must never leave this device. The
+    // server path already refuses to put a device-local key in a payload, so
+    // the entry would never be sent - it would simply sit in the queue being
+    // re-examined and re-skipped on every push from now on. Taken out here for
+    // the same reason SettingsDao._logChange never writes one: the surest way
+    // for a key not to leave is for it not to be queued.
+    await customStatement(
+      'DELETE FROM sync_push_queue '
+      "WHERE changed_table_name = 'settings' AND record_key = ?",
+      ['local_device_id'],
+    );
+
+    return fresh;
+  }
+
   Future<void> _logMigrationChange(
     String table,
     String recordId,
@@ -5704,7 +6012,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 26;
+  int get schemaVersion => 29;
 
   @override
   MigrationStrategy get migration {
@@ -6434,6 +6742,45 @@ class AppDatabase extends _$AppDatabase {
           final shifted = await removeClockShiftedDuplicates();
           debugPrint('[DB_MIGRATION] v25->v26: $shifted duplicates removed');
           debugPrint('[DB_MIGRATION] v25->v26: complete');
+        }
+
+        if (from < 27) {
+          // The v20->v21 step took the bundled rate history out of the push
+          // queue; restoring a backup puts it straight back. The import writes
+          // the rates the file carries through the ordinary insert trigger, so
+          // a device restored from a backup taken before the bundle was trimmed
+          // believes it owes the server ~192k rows the server fetches for
+          // itself - ahead of everything else in a queue that drains oldest
+          // first.
+          debugPrint(
+            '[DB_MIGRATION] v26->v27: dropping imported rate history from the '
+            'push queue...',
+          );
+          final trimmed = await dropSeededRatesFromPushQueue();
+          debugPrint('[DB_MIGRATION] v26->v27: $trimmed rate entries dropped');
+          debugPrint('[DB_MIGRATION] v26->v27: complete');
+        }
+
+        if (from < 28) {
+          // Six SMS-imported transfers written at the figure the message named
+          // times the EUR-RSD rate of the day; see
+          // removeMistypedForeignSalaries for how they were told apart from
+          // the genuine ones.
+          debugPrint(
+            '[DB_MIGRATION] v27->v28: removing mistyped foreign salaries...',
+          );
+          final mistyped = await removeMistypedForeignSalaries();
+          debugPrint('[DB_MIGRATION] v27->v28: $mistyped rows removed');
+          debugPrint('[DB_MIGRATION] v27->v28: complete');
+        }
+
+        if (from < 29) {
+          // Two installs restored from one backup file answer to one device
+          // id, and the server skips the sync doorbell for the id that pushed
+          // - so it skipped the twin with it. See regenerateDeviceIdentity.
+          debugPrint('[DB_MIGRATION] v28->v29: regenerating device identity...');
+          await regenerateDeviceIdentity();
+          debugPrint('[DB_MIGRATION] v28->v29: complete');
         }
 
         debugPrint('[DB_MIGRATION] onUpgrade complete: from=$from to=$to');

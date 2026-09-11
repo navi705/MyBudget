@@ -18,69 +18,101 @@ class ManageStylesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<StylesBloc, StylesState>(
-      builder: (context, state) {
-        final isSelectionMode =
-            state is StylesLoadSuccess && state.isSelectionModeActive;
-        final selectedCount = state is StylesLoadSuccess
-            ? state.selectedStyleIds.length
-            : 0;
+    return BlocListener<StylesBloc, StylesState>(
+      listenWhen: (previous, current) {
+        final prevError = previous is StylesLoadSuccess ? previous.error : null;
+        final currError = current is StylesLoadSuccess ? current.error : null;
+        return prevError != currError && currError != null;
+      },
+      listener: (context, state) {
+        final error = state is StylesLoadSuccess ? state.error : null;
+        if (error == null) return;
+        ScaffoldMessenger.of(context)
+          ..removeCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text(context.l10n.importErrorLabel(error))),
+          );
+      },
+      child: BlocBuilder<StylesBloc, StylesState>(
+        builder: (context, state) {
+          final isSelectionMode =
+              state is StylesLoadSuccess && state.isSelectionModeActive;
+          final selectedCount = state is StylesLoadSuccess
+              ? state.selectedStyleIds.length
+              : 0;
 
-        return EscapeBackHandler(
-          onBack: () {
-            if (isSelectionMode) {
-              context.read<StylesBloc>().add(
-                const ToggleStyleSelectionMode(false),
-              );
-            } else {
-              context.pop();
-            }
-          },
-          child: Scaffold(
-            appBar: isSelectionMode
-                ? AppBar(
-                    leading: IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: () {
-                        context.read<StylesBloc>().add(
-                          const ToggleStyleSelectionMode(false),
-                        );
-                      },
-                    ),
-                    title: Text(
-                      context.l10n.selectedCountLabel(selectedCount.toString()),
-                    ),
-                    actions: [
-                      IconButton(
-                        icon: const Icon(Icons.delete),
+          return EscapeBackHandler(
+            onBack: () {
+              if (isSelectionMode) {
+                context.read<StylesBloc>().add(
+                  const ToggleStyleSelectionMode(false),
+                );
+              } else {
+                context.pop();
+              }
+            },
+            child: Scaffold(
+              appBar: isSelectionMode
+                  ? AppBar(
+                      leading: IconButton(
+                        icon: const Icon(Icons.close),
                         onPressed: () {
-                          final selectedIds = state.selectedStyleIds.toList();
-                          // Filter out 'Transfer' style just in case UI selection allowed it
-                          // Ideally UI shouldn't allow selecting it for deletion, or we warn.
-                          // But per requirements, just prevent deletion.
-                          // We will prompt user.
-                          _showDeleteConfirmation(
-                            context,
-                            selectedIds,
-                            state.styles,
+                          context.read<StylesBloc>().add(
+                            const ToggleStyleSelectionMode(false),
                           );
                         },
                       ),
-                      const SizedBox(width: 8),
-                    ],
-                  )
-                : AppBar(title: Text(context.l10n.manageIconsTitle)),
-            body: Builder(
-              builder: (context) {
-                // StylesInitial is the state the bloc sits in until the load
-                // it was just asked for produces anything, so it is a spinner
-                // too. It used to fall through to the failure text below, and
-                // every mount of this screen opened on "failed to load".
-                if (state is StylesLoadInProgress || state is StylesInitial) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (state is StylesLoadSuccess) {
-                  if (state.styles.isEmpty) {
+                      title: Text(
+                        context.l10n.selectedCountLabel(
+                          selectedCount.toString(),
+                        ),
+                      ),
+                      actions: [
+                        IconButton(
+                          icon: const Icon(Icons.delete),
+                          onPressed: () {
+                            final selectedIds = state.selectedStyleIds.toList();
+                            // Filter out 'Transfer' style just in case UI selection allowed it
+                            // Ideally UI shouldn't allow selecting it for deletion, or we warn.
+                            // But per requirements, just prevent deletion.
+                            // We will prompt user.
+                            _showDeleteConfirmation(
+                              context,
+                              selectedIds,
+                              state.styles,
+                            );
+                          },
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                    )
+                  : AppBar(title: Text(context.l10n.manageIconsTitle)),
+              body: Builder(
+                builder: (context) {
+                  // StylesInitial is the state the bloc sits in until the load
+                  // it was just asked for produces anything, so it is a spinner
+                  // too. It used to fall through to the failure text below, and
+                  // every mount of this screen opened on "failed to load".
+                  if (state is StylesLoadInProgress || state is StylesInitial) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (state is StylesLoadSuccess) {
+                    if (state.styles.isEmpty) {
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onSecondaryTapUp: (details) =>
+                            _showEmptyAreaContextMenu(
+                              context,
+                              details.globalPosition,
+                            ),
+                        onLongPressStart: (details) =>
+                            _showEmptyAreaContextMenu(
+                              context,
+                              details.globalPosition,
+                            ),
+                        child: Center(child: Text(context.l10n.noIconsCreated)),
+                      );
+                    }
                     return GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onSecondaryTapUp: (details) => _showEmptyAreaContextMenu(
@@ -91,105 +123,92 @@ class ManageStylesScreen extends StatelessWidget {
                         context,
                         details.globalPosition,
                       ),
-                      child: Center(child: Text(context.l10n.noIconsCreated)),
-                    );
-                  }
-                  return GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onSecondaryTapUp: (details) => _showEmptyAreaContextMenu(
-                      context,
-                      details.globalPosition,
-                    ),
-                    onLongPressStart: (details) => _showEmptyAreaContextMenu(
-                      context,
-                      details.globalPosition,
-                    ),
-                    // The row's edit and delete buttons sat ~1270px from the
-                    // label they act on at 1440x900. Capping and centring the
-                    // column - the same measure and the same
-                    // Center/ConstrainedBox pattern as settings_screen.dart -
-                    // puts the control back beside its subject. The
-                    // GestureDetector stays full-bleed so a right-click in the
-                    // margin still opens the empty-area menu.
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          maxWidth: kContentMaxWidth,
-                        ),
-                        child: ListView.builder(
-                          // Room for the FAB floating over the last row.
-                          padding: const EdgeInsets.only(
-                            bottom: kFabScrollBottomInset,
+                      // The row's edit and delete buttons sat ~1270px from the
+                      // label they act on at 1440x900. Capping and centring the
+                      // column - the same measure and the same
+                      // Center/ConstrainedBox pattern as settings_screen.dart -
+                      // puts the control back beside its subject. The
+                      // GestureDetector stays full-bleed so a right-click in the
+                      // margin still opens the empty-area menu.
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxWidth: kContentMaxWidth,
                           ),
-                          itemCount: state.styles.length,
-                          itemBuilder: (context, index) {
-                            final style = state.styles[index];
-                            final isSelected = state.selectedStyleIds.contains(
-                              style.id,
-                            );
+                          child: ListView.builder(
+                            // Room for the FAB floating over the last row.
+                            padding: const EdgeInsets.only(
+                              bottom: kFabScrollBottomInset,
+                            ),
+                            itemCount: state.styles.length,
+                            itemBuilder: (context, index) {
+                              final style = state.styles[index];
+                              final isSelected = state.selectedStyleIds
+                                  .contains(style.id);
 
-                            return _StyleListItem(
-                              style: style,
-                              isSelected: isSelected,
-                              isSelectionMode: isSelectionMode,
-                              onTap: () {
-                                if (isSelectionMode) {
+                              return _StyleListItem(
+                                style: style,
+                                isSelected: isSelected,
+                                isSelectionMode: isSelectionMode,
+                                onTap: () {
+                                  if (isSelectionMode) {
+                                    if (style.id != null) {
+                                      context.read<StylesBloc>().add(
+                                        ToggleStyleSelection(style.id!),
+                                      );
+                                    }
+                                  } else {
+                                    // Edit mode navigation
+                                    if (style.id != null) {
+                                      context.push(
+                                        AppRoutes.editAccountStyle.replaceFirst(
+                                          ':id',
+                                          style.id!.toString(),
+                                        ),
+                                      );
+                                    }
+                                  }
+                                },
+                                onLongPress: () {
                                   if (style.id != null) {
+                                    if (!isSelectionMode) {
+                                      context.read<StylesBloc>().add(
+                                        const ToggleStyleSelectionMode(true),
+                                      );
+                                    }
                                     context.read<StylesBloc>().add(
                                       ToggleStyleSelection(style.id!),
                                     );
                                   }
-                                } else {
-                                  // Edit mode navigation
-                                  if (style.id != null) {
-                                    context.push(
-                                      AppRoutes.editAccountStyle.replaceFirst(
-                                        ':id',
-                                        style.id!.toString(),
-                                      ),
-                                    );
-                                  }
-                                }
-                              },
-                              onLongPress: () {
-                                if (style.id != null) {
-                                  if (!isSelectionMode) {
-                                    context.read<StylesBloc>().add(
-                                      const ToggleStyleSelectionMode(true),
-                                    );
-                                  }
-                                  context.read<StylesBloc>().add(
-                                    ToggleStyleSelection(style.id!),
-                                  );
-                                }
-                              },
-                            );
-                          },
+                                },
+                              );
+                            },
+                          ),
                         ),
                       ),
+                    );
+                  }
+                  return Center(child: Text(context.l10n.failedToLoadIcons));
+                },
+              ),
+              floatingActionButton: isSelectionMode
+                  ? null
+                  : FloatingActionButton(
+                      onPressed: () {
+                        showDialog(
+                          context: context,
+                          builder: (_) => BlocProvider.value(
+                            value: BlocProvider.of<StylesBloc>(context),
+                            child: const AddStyleDialog(),
+                          ),
+                        );
+                      },
+                      child: const Icon(Icons.add),
                     ),
-                  );
-                }
-                return Center(child: Text(context.l10n.failedToLoadIcons));
-              },
             ),
-            floatingActionButton: isSelectionMode
-                ? null
-                : FloatingActionButton(
-                    onPressed: () {
-                      showDialog(
-                        context: context,
-                        builder: (_) => BlocProvider.value(
-                          value: BlocProvider.of<StylesBloc>(context),
-                          child: const AddStyleDialog(),
-                        ),
-                      );
-                    },
-                    child: const Icon(Icons.add),
-                  ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
@@ -241,7 +260,7 @@ class ManageStylesScreen extends StatelessWidget {
             },
             child: Text(
               context.l10n.deleteButton,
-              style: const TextStyle(color: Colors.redAccent),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),
         ],
@@ -405,7 +424,7 @@ class _StyleListItemState extends State<_StyleListItem> {
             },
             child: Text(
               context.l10n.deleteButton,
-              style: const TextStyle(color: Colors.redAccent),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),
         ],
@@ -466,7 +485,10 @@ class _StyleListItemState extends State<_StyleListItem> {
                     ),
                     if (widget.style.name != 'Transfer')
                       IconButton(
-                        icon: const Icon(Icons.delete, color: Colors.redAccent),
+                        icon: Icon(
+                          Icons.delete,
+                          color: Theme.of(context).colorScheme.error,
+                        ),
                         onPressed: () => _showSingleDeleteDialog(
                           context,
                           context.read<StylesBloc>(),

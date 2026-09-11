@@ -40,6 +40,11 @@ class _DashboardCurrencySelectorState extends State<DashboardCurrencySelector> {
         ),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 100),
+          // The code and its arrow left the target about 36dp tall, under the
+          // 48dp a finger reliably hits. A minimum rather than a fixed height,
+          // so the row still grows with the system font scale.
+          constraints: const BoxConstraints(minHeight: 48),
+          alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
             color: _isHovered

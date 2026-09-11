@@ -67,7 +67,18 @@ class StylesBloc extends Bloc<StylesEvent, StylesState> {
     DeleteStyle event,
     Emitter<StylesState> emit,
   ) async {
-    await _styleRepository.deleteStyle(event.id);
+    final currentState = state;
+    try {
+      await _styleRepository.deleteStyle(event.id);
+    } catch (e) {
+      if (currentState is StylesLoadSuccess) {
+        emit(currentState.copyWith(error: e.toString()));
+      }
+      return;
+    }
+    if (currentState is StylesLoadSuccess) {
+      emit(currentState.copyWith(clearError: true));
+    }
   }
 
   Future<void> _onDeleteMultipleStyles(
@@ -87,11 +98,25 @@ class StylesBloc extends Bloc<StylesEvent, StylesState> {
           .where((s) => event.ids.contains(s.id) && s.name != 'Transfer')
           .toList();
 
-      for (final style in stylesToDelete) {
-        if (style.id != null) {
-          await _styleRepository.deleteStyle(style.id!);
+      String? failure;
+      try {
+        for (final style in stylesToDelete) {
+          if (style.id != null) {
+            await _styleRepository.deleteStyle(style.id!);
+          }
         }
+      } catch (e) {
+        failure = e.toString();
       }
+      // The loop is not atomic: a throw halfway leaves the earlier ids
+      // deleted, so selection still has to clear on the failure path too, or
+      // the screen keeps offering a delete for rows that are already gone.
+      emit(
+        (state as StylesLoadSuccess).copyWith(
+          error: failure,
+          clearError: failure == null,
+        ),
+      );
       add(const ClearStyleSelection());
       add(const ToggleStyleSelectionMode(false));
     }

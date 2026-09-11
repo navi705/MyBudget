@@ -3,8 +3,11 @@ part of 'accounts_bloc.dart';
 abstract class AccountsEvent extends Equatable {
   const AccountsEvent();
 
+  // Nullable, as Equatable itself declares it: an event with an optional field
+  // has to be able to put that field in its props, and narrowing the base to
+  // non-null made every such event an invalid override.
   @override
-  List<Object> get props => [];
+  List<Object?> get props => [];
 }
 
 class LoadAccounts extends AccountsEvent {}
@@ -94,10 +97,15 @@ class ClearSelection extends AccountsEvent {}
 class DeleteMultipleAccounts extends AccountsEvent {
   final List<String> accountIds;
 
-  const DeleteMultipleAccounts(this.accountIds);
+  /// Where the transactions of every deleted account go, or null to remove
+  /// them along with the accounts - the same two outcomes the single delete
+  /// has always offered.
+  final String? newAccountId;
+
+  const DeleteMultipleAccounts(this.accountIds, {this.newAccountId});
 
   @override
-  List<Object> get props => [accountIds];
+  List<Object?> get props => [accountIds, newAccountId];
 }
 
 class UpdateAccountTypeForMultipleAccounts extends AccountsEvent {

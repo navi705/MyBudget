@@ -114,6 +114,11 @@ class _CategoryGridState extends State<CategoryGrid> {
         final columns = (constraints.maxWidth / 110).floor().clamp(3, 8);
 
         return CustomScrollView(
+          // Always scrollable, so the pull-to-refresh above the grid still
+          // gets a gesture: with the default physics a grid that fits the
+          // viewport reports no scroll notifications at all, and the pull
+          // would simply do nothing.
+          physics: const AlwaysScrollableScrollPhysics(),
           controller: widget.controller,
           slivers: [
             if (openParent != null)

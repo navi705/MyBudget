@@ -1,6 +1,7 @@
 import 'package:my_budget_client/core/utils/hex_color.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:my_budget_client/core/utils/date_display.dart';
 import 'package:my_budget_client/core/extensions/context_extensions.dart';
 import 'package:my_budget_client/core/theme/money_colors.dart';
 import 'package:my_budget_client/core/utils/icon_utils.dart';
@@ -49,7 +50,7 @@ class DayBalanceDetails extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Text(
-            context.l10n.dshBalancesOnDate(DateFormat.yMMMMd().format(date)),
+            context.l10n.dshBalancesOnDate(DateDisplay.long(context, date)),
             style: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
@@ -114,11 +115,18 @@ class DayBalanceDetails extends StatelessWidget {
           child: iconWidget,
         ),
         title: Text(account.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        trailing: Text(
-          formattedBalance,
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: MoneyColors.of(context).forAmount(balance),
+        // ListTile gives the trailing slot the width its child asks for and
+        // takes it off the title, so a seven-figure balance with grouping
+        // separators pushed the row past the sheet. Scaled down instead of
+        // ellipsized: half an amount is worse than a small one.
+        trailing: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            formattedBalance,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: MoneyColors.of(context).forAmount(balance),
+            ),
           ),
         ),
       ),

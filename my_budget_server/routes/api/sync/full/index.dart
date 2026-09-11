@@ -30,6 +30,7 @@ Future<Response> onRequest(RequestContext context) async {
       'changes': result.changes,
       'server_timestamp': result.lastTimestamp,
       'has_more': result.hasMore,
+      'dataset_id': await repo.datasetId(),
       // Only when there is genuinely more: an extra key is invisible to every
       // client that does not look for it, so the wire stays compatible in
       // both directions.

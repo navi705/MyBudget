@@ -398,6 +398,19 @@ class LocalTransactionRepository implements TransactionRepository {
   }
 
   @override
+  Future<Map<DateTime, double>> getMonthlyNetFlowsInMainCurrency({
+    required String mainCurrencyCode,
+    DateTime? dateFrom,
+    DateTime? dateTo,
+  }) {
+    return database.transactionsDao.getMonthlyNetFlowsInMainCurrency(
+      mainCurrencyCode: mainCurrencyCode,
+      dateFrom: dateFrom,
+      dateTo: dateTo,
+    );
+  }
+
+  @override
   Future<void> restoreTransactions(List<Transaction> transactions) async {
     await database.transaction(() async {
       final ids = transactions.map((t) => t.id!).toList();

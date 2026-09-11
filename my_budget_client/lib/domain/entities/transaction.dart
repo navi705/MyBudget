@@ -37,6 +37,16 @@ class Transaction extends Equatable {
     this.needsReview = false,
   });
 
+  /// Whether the description says anything worth showing.
+  ///
+  /// The column takes at least one character, so a transaction saved with an
+  /// empty note carries `-`. That dash is storage, not text: printed under a
+  /// row it reads as a value that failed to load.
+  bool get hasDescription {
+    final trimmed = description.trim();
+    return trimmed.isNotEmpty && trimmed != '-';
+  }
+
   Transaction copyWith({
     String? id,
     String? description,

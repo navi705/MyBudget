@@ -198,6 +198,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get contextMenuAddTransaction => 'Add Transaction';
 
   @override
+  String get contextMenuShowTransactions => 'Show Transactions';
+
+  @override
   String get addTransactionDescription => 'Create a new transaction';
 
   @override
@@ -842,6 +845,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get addCustomSourceTitle => 'Add Custom Source';
+
+  @override
+  String get deleteCustomSourceTitle => 'Delete Custom Source?';
+
+  @override
+  String deleteCustomSourceMessage(String name) {
+    return 'Are you sure you want to delete $name?';
+  }
 
   @override
   String get addressFormatsHelp => 'Address Formats:\n• 192.168.1.10 (IP)\n• localhost or api.my.com\n• http://myserver.com';
@@ -1549,6 +1560,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get deleteCategoryMessage => 'This category has associated transactions. What would you like to do?';
 
   @override
+  String get deleteCategoriesMessage => 'These categories have associated transactions. What would you like to do?';
+
+  @override
   String get deleteCategoryReassign => 'Reassign transactions to another category';
 
   @override
@@ -1564,6 +1578,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deleteAccountMessage => 'This account may have associated transactions. What would you like to do?';
+
+  @override
+  String get deleteAccountsMessage => 'These accounts may have associated transactions. What would you like to do?';
+
+  @override
+  String get unsavedChangesTitle => 'Discard changes?';
+
+  @override
+  String get unsavedChangesMessage => 'This form has changes that have not been saved. Leaving now loses them.';
+
+  @override
+  String get keepEditingButton => 'Keep editing';
+
+  @override
+  String get discardChangesButton => 'Discard';
 
   @override
   String get deleteAccountReassign => 'Reassign transactions to another account';
@@ -1773,6 +1802,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hkActionDashboardTab3 => 'Balance Tab';
+
+  @override
+  String get hkActionDashboardTab4 => 'Forecast Tab';
 
   @override
   String get hkActionDataTab1 => 'Exchange Rates';
@@ -2005,6 +2037,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get smsSelectCategoryHint => 'Select category';
 
   @override
+  String get smsDeletePresetTitle => 'Delete Preset?';
+
+  @override
+  String smsDeletePresetMessage(String name) {
+    return 'Delete $name and all its rules and keywords?';
+  }
+
+  @override
+  String get smsDeleteRuleTitle => 'Delete Rule?';
+
+  @override
+  String get smsDeleteRuleMessage => 'Are you sure you want to delete this rule?';
+
+  @override
+  String get smsDeleteKeywordTitle => 'Delete Keyword?';
+
+  @override
+  String get smsDeleteKeywordMessage => 'Are you sure you want to delete this keyword?';
+
+  @override
   String get dshSelectDateDescription => 'Open calendar to pick a specific date or range';
 
   @override
@@ -2168,6 +2220,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get exchUpdatePresetMessage => 'Enter the new preset ID for the selected items:';
+
+  @override
+  String get exchDeletePresetTitle => 'Delete Preset?';
+
+  @override
+  String exchDeletePresetMessage(int preset) {
+    return 'Delete preset $preset? It will be removed everywhere it\'s used, not just from this transaction.';
+  }
 
   @override
   String dashboardUnconvertibleCurrencies(String currencies) {
@@ -2416,4 +2476,66 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get removeFavoriteCurrencyTooltip => 'Remove from favorites';
+
+  @override
+  String get dashboardForecastTab => 'Forecast';
+
+  @override
+  String get dashboardForecastTooltip => 'Balance Forecast';
+
+  @override
+  String get dashboardForecastDescription => 'Project the balance from its own trend';
+
+  @override
+  String get forecastModelLinear => 'Linear';
+
+  @override
+  String get forecastModelCompound => 'Compound';
+
+  @override
+  String get forecastCompoundUnavailable => 'Compound growth needs a balance that never touched zero';
+
+  @override
+  String get forecastCompoundContributions => 'Compound growth needs a balance that earns; this one grows by what you pay in';
+
+  @override
+  String get forecastNotEnoughHistory => 'Not enough history to fit a trend';
+
+  @override
+  String get forecastNotEnoughHistoryHint => 'A few months of recorded transactions and this fills in.';
+
+  @override
+  String get forecastHorizon1Year => 'In 1 year';
+
+  @override
+  String get forecastHorizon5Years => 'In 5 years';
+
+  @override
+  String get forecastHorizon10Years => 'In 10 years';
+
+  @override
+  String get forecastPerMonthLabel => 'Per month';
+
+  @override
+  String get forecastFitLabel => 'Fit';
+
+  @override
+  String get forecastHistoryLabel => 'History';
+
+  @override
+  String forecastHistoryMonths(Object months) {
+    return '$months months';
+  }
+
+  @override
+  String get forecastWeakFit => 'The balance moves too irregularly for this trend to say much. Read the figures above as a range, not a number.';
+
+  @override
+  String get forecastLegendHistory => 'History';
+
+  @override
+  String get forecastLegendTrend => 'Trend';
+
+  @override
+  String get forecastLegendRange => 'Range';
 }

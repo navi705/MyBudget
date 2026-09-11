@@ -12,6 +12,7 @@ import 'package:my_budget_client/presentation/blocs/currency/currency_bloc.dart'
 import 'package:my_budget_client/presentation/blocs/settings/settings_bloc.dart';
 import 'package:my_budget_client/presentation/blocs/styles/styles_bloc.dart';
 import 'package:my_budget_client/presentation/blocs/transactions/transactions_bloc.dart';
+import 'package:my_budget_client/presentation/widgets/generic/app_state_view.dart';
 import 'package:my_budget_client/presentation/widgets/multi_select_dialog.dart';
 import 'package:my_budget_client/presentation/widgets/currency_selection_dialog.dart';
 import 'package:my_budget_client/core/utils/dialog_utils.dart';
@@ -469,8 +470,7 @@ class _AdvancedFilterDialogState extends State<AdvancedFilterDialog> {
                             allCurrencies: state.currencies,
                             selectedCurrencies: state.currencies
                                 .where(
-                                  (c) =>
-                                      _selectedCurrencyCode.contains(c.code),
+                                  (c) => _selectedCurrencyCode.contains(c.code),
                                 )
                                 .toList(),
                           ),
@@ -484,6 +484,16 @@ class _AdvancedFilterDialogState extends State<AdvancedFilterDialog> {
                           });
                         }
                       },
+                    );
+                  }
+                  if (state is CurrencyLoadFailure) {
+                    // Falls through to an empty box otherwise: a currency
+                    // load that failed took the whole row off the dialog
+                    // with no sign it had ever been there.
+                    return AppStateView.inlineError(
+                      message: context.l10n.currencyLoadError,
+                      onRetry: () =>
+                          context.read<CurrencyBloc>().add(LoadCurrencies()),
                     );
                   }
                   return const SizedBox.shrink();

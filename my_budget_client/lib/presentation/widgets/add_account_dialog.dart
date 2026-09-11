@@ -1,21 +1,22 @@
 import '../../core/utils/country_codes.dart';
 import 'country_picker_dialog.dart';
 import 'package:collection/collection.dart';
-import 'package:my_budget_client/core/utils/hex_color.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:my_budget_client/core/extensions/context_extensions.dart';
 import 'package:my_budget_client/core/utils/decimal_input.dart';
+import 'package:my_budget_client/core/utils/hex_color.dart';
 import 'package:my_budget_client/core/utils/icon_utils.dart';
 import 'package:my_budget_client/domain/entities/account.dart';
-import 'package:my_budget_client/core/extensions/context_extensions.dart';
-import 'package:my_budget_client/presentation/blocs/settings/settings_bloc.dart';
-import 'package:my_budget_client/presentation/blocs/styles/styles_bloc.dart';
+import 'package:my_budget_client/domain/entities/currency.dart';
 import 'package:my_budget_client/presentation/blocs/accounts/accounts_bloc.dart';
 import 'package:my_budget_client/presentation/blocs/currency/currency_bloc.dart';
-import 'package:my_budget_client/domain/entities/currency.dart';
+import 'package:my_budget_client/presentation/blocs/settings/settings_bloc.dart';
+import 'package:my_budget_client/presentation/blocs/styles/styles_bloc.dart';
 import 'package:my_budget_client/presentation/widgets/currency_picker_dialog.dart';
-import 'package:my_budget_client/presentation/widgets/single_select_dialog.dart';
+import 'package:my_budget_client/presentation/widgets/generic/app_state_view.dart';
 import 'package:my_budget_client/presentation/widgets/icon_selection_dialog.dart';
+import 'package:my_budget_client/presentation/widgets/single_select_dialog.dart';
 
 class AddAccountDialog extends StatefulWidget {
   const AddAccountDialog({super.key});
@@ -184,6 +185,16 @@ class _AddAccountDialogState extends State<AddAccountDialog> {
                                 : null,
                           ),
                         ),
+                      );
+                    }
+                    if (state is CurrencyLoadFailure) {
+                      // Falls through to the spinner otherwise: a
+                      // currency load that failed left this field
+                      // turning forever, with no way to ask again.
+                      return AppStateView.inlineError(
+                        message: l10n.currencyLoadError,
+                        onRetry: () =>
+                            context.read<CurrencyBloc>().add(LoadCurrencies()),
                       );
                     }
                     return const Center(child: CircularProgressIndicator());

@@ -167,32 +167,72 @@ class CategoriesBloc extends Bloc<CategoriesEvent, CategoriesState>
     Emitter<CategoriesState> emit,
   ) async {
     final currentState = state;
-    if (currentState is CategoriesLoadSuccess) {
-      String? failure;
-      try {
-        debugPrint(
-          '[CategoriesDebug] Deleting multiple categories: ${event.categoryIds}',
+    if (currentState is! CategoriesLoadSuccess) return;
+
+    // The loaded list is a snapshot: an id a sync pull already removed is
+    // nothing left to delete rather than a crash out of the handler.
+    final categoriesToDelete = event.categoryIds
+        .map(
+          (id) =>
+              currentState.allCategories.firstWhereOrNull((c) => c.id == id),
+        )
+        .nonNulls
+        .toList();
+    if (categoriesToDelete.isEmpty) return;
+
+    debugPrint(
+      '[CategoriesDebug] Deleting multiple categories: ${event.categoryIds}',
+    );
+
+    // The same question the single delete asks. This handler used to skip it:
+    // a selection went straight to `deleteCategory` for every id, so whatever
+    // the categories held was silently orphaned, while deleting one category
+    // was offered somewhere to move its transactions to.
+    final transactions = await _transactionRepository
+        .getTransactionsWithFilters(
+          limit: 1,
+          filters: TransactionFilters(
+            categoryId: categoriesToDelete.map((c) => c.id!).toList(),
+          ),
         );
-        for (final id in event.categoryIds) {
-          await _categoryRepository.deleteCategory(id);
-        }
-      } catch (e) {
-        failure = e.toString();
-      }
-      if (isShuttingDown) return;
+    if (isShuttingDown) return;
+
+    if (transactions.isNotEmpty) {
       emit(
-        currentState.copyWith(
-          selectedCategoryIds: {},
-          isSelectionModeActive: false,
-          error: failure,
-          clearError: failure == null,
+        CategoryDeletionConfirmationNeeded(
+          categoriesToDelete: categoriesToDelete,
+          allCategories: currentState.allCategories,
+          lastSuccessState: currentState,
         ),
       );
-      // The loop is not atomic: a throw halfway leaves the earlier ids deleted,
-      // so the reload has to run on the failure path too or the list keeps
-      // showing rows that are already gone.
-      add(LoadCategories());
+      return;
     }
+
+    final removed = <Category>[];
+    String? failure;
+    try {
+      for (final category in categoriesToDelete) {
+        await _categoryRepository.deleteCategory(category.id!);
+        removed.add(category);
+      }
+    } catch (e) {
+      failure = e.toString();
+    }
+    if (isShuttingDown) return;
+    emit(
+      currentState.copyWith(
+        selectedCategoryIds: {},
+        isSelectionModeActive: false,
+        recentlyDeletedCategories: removed.isEmpty ? null : removed,
+        clearRecentlyDeletedCategories: removed.isEmpty,
+        error: failure,
+        clearError: failure == null,
+      ),
+    );
+    // The loop is not atomic: a throw halfway leaves the earlier ids deleted,
+    // so the reload has to run on the failure path too or the list keeps
+    // showing rows that are already gone.
+    add(LoadCategories());
   }
 
   Future<void> _onUpdateCategoryTypeForMultipleCategories(
@@ -379,27 +419,27 @@ class CategoriesBloc extends Bloc<CategoriesEvent, CategoriesState>
       if (filterMode == FilterMode.date) {
         switch (dateStep) {
           case DateStep.day:
-            dateFrom = _startOfDay(activeDate);
-            dateTo = _endOfDay(activeDate);
+            dateFrom = startOfDay(activeDate);
+            dateTo = endOfDay(activeDate);
             break;
           case DateStep.month:
             dateFrom = DateTime(activeDate.year, activeDate.month, 1);
-            dateTo = _endOfDay(
+            dateTo = endOfDay(
               DateTime(activeDate.year, activeDate.month + 1, 0),
             );
             break;
           case DateStep.year:
             dateFrom = DateTime(activeDate.year, 1, 1);
-            dateTo = _endOfDay(DateTime(activeDate.year, 12, 31));
+            dateTo = endOfDay(DateTime(activeDate.year, 12, 31));
             break;
         }
       } else {
         dateFrom = activeDateRange == null
             ? null
-            : _startOfDay(activeDateRange.start);
+            : startOfDay(activeDateRange.start);
         dateTo = activeDateRange == null
             ? null
-            : _endOfDay(activeDateRange.end);
+            : endOfDay(activeDateRange.end);
       }
 
       final mainCurrencyCode =
@@ -563,19 +603,31 @@ class CategoriesBloc extends Bloc<CategoriesEvent, CategoriesState>
         );
         emit(
           CategoryDeletionConfirmationNeeded(
-            categoryToDelete: categoryToDelete,
+            categoriesToDelete: [categoryToDelete],
             allCategories: currentState.allCategories,
             lastSuccessState: currentState,
           ),
         );
       } else {
-        // Soft delete for simple categories: Save to state first
-        debugPrint(
-          '[CategoriesDebug] No transactions. Performing Soft Delete for ${categoryToDelete.name}',
-        );
-        emit(currentState.copyWith(recentlyDeletedCategory: categoryToDelete));
-        await _categoryRepository.deleteCategory(event.id);
+        String? failure;
+        try {
+          await _categoryRepository.deleteCategory(event.id);
+        } catch (e) {
+          failure = e.toString();
+        }
         if (isShuttingDown) return;
+        // Undo is only offered for a category that was really removed: the
+        // payload used to be emitted before the await, so a failed delete
+        // still raised the "Deleted - Undo" bar.
+        emit(
+          currentState.copyWith(
+            recentlyDeletedCategories: failure == null
+                ? [categoryToDelete]
+                : null,
+            error: failure,
+            clearError: failure == null,
+          ),
+        );
         add(LoadCategories());
       }
     }
@@ -588,19 +640,41 @@ class CategoriesBloc extends Bloc<CategoriesEvent, CategoriesState>
     debugPrint(
       '[CategoriesDebug] DeleteCategoryConfirmed: deleteTransactions=${event.deleteTransactions}, newCategoryId=${event.newCategoryId}',
     );
-    if (event.deleteTransactions) {
-      await _categoryRepository.deleteCategoryWithTransactions(
-        event.categoryToDelete.id!,
-      );
-    } else if (event.newCategoryId != null) {
-      await _categoryRepository.deleteCategoryAndReassignTransactions(
-        event.categoryToDelete.id!,
-        event.newCategoryId!,
-      );
-    } else {
-      await _categoryRepository.deleteCategory(event.categoryToDelete.id!);
+    // This path destroys or re-points every transaction in the category, so a
+    // throw here is exactly the case the user needs told about; it used to be
+    // unguarded, which turned a failed cascade into a silent no-op.
+    final entryState = state;
+    String? failure;
+    try {
+      for (final category in event.categoriesToDelete) {
+        if (event.deleteTransactions) {
+          await _categoryRepository.deleteCategoryWithTransactions(
+            category.id!,
+          );
+        } else if (event.newCategoryId != null) {
+          await _categoryRepository.deleteCategoryAndReassignTransactions(
+            category.id!,
+            event.newCategoryId!,
+          );
+        } else {
+          await _categoryRepository.deleteCategory(category.id!);
+        }
+      }
+    } catch (e) {
+      failure = e.toString();
     }
     if (isShuttingDown) return;
+    if (failure != null) {
+      // The state here is the confirmation the dialog was opened from, which
+      // carries the list it was opened over; the plain success state is only
+      // current when the delete was reached some other way.
+      final lastSuccess = entryState is CategoryDeletionConfirmationNeeded
+          ? entryState.lastSuccessState
+          : entryState;
+      if (lastSuccess is CategoriesLoadSuccess) {
+        emit(lastSuccess.copyWith(error: failure));
+      }
+    }
     add(LoadCategories());
   }
 
@@ -623,7 +697,7 @@ class CategoriesBloc extends Bloc<CategoriesEvent, CategoriesState>
     if (state is CategoriesLoadSuccess) {
       emit(
         (state as CategoriesLoadSuccess).copyWith(
-          clearRecentlyDeletedCategory: true,
+          clearRecentlyDeletedCategories: true,
         ),
       );
     }
@@ -634,36 +708,28 @@ class CategoriesBloc extends Bloc<CategoriesEvent, CategoriesState>
     Emitter<CategoriesState> emit,
   ) async {
     final currentState = state;
-    if (currentState is CategoriesLoadSuccess &&
-        currentState.recentlyDeletedCategory != null) {
-      final category = currentState.recentlyDeletedCategory!;
-      // Clear flag immediately so UI hides snackbar
-      emit(currentState.copyWith(clearRecentlyDeletedCategory: true));
-      try {
+    if (currentState is! CategoriesLoadSuccess) return;
+    final deleted = currentState.recentlyDeletedCategories;
+    if (deleted == null || deleted.isEmpty) return;
+
+    // Clear flag immediately so UI hides snackbar
+    emit(currentState.copyWith(clearRecentlyDeletedCategories: true));
+    try {
+      for (final category in deleted) {
         await _categoryRepository.addCategory(category);
-        if (isShuttingDown) return;
-        add(LoadCategories());
-      } catch (e) {
-        // If restore fails, maybe show error? For now just reload.
-        if (isShuttingDown) return;
-        add(LoadCategories());
       }
+    } catch (e) {
+      if (isShuttingDown) return;
+      // A restore that threw used to reload and say nothing at all, so the
+      // category simply never came back with no account of why.
+      emit(
+        currentState.copyWith(
+          clearRecentlyDeletedCategories: true,
+          error: e.toString(),
+        ),
+      );
     }
+    if (isShuttingDown) return;
+    add(LoadCategories());
   }
 }
-
-/// Midnight at the start of [date]'s day.
-DateTime _startOfDay(DateTime date) =>
-    DateTime(date.year, date.month, date.day);
-
-/// The last instant of [date]'s day.
-///
-/// The period bounds used to be plain midnights compared with `t.date <= ?`,
-/// and a transaction carries a real time of day - it is stamped
-/// `DateTime.now()` when it is written. So the last day of every period fell
-/// outside its own period: rent paid on the 31st was missing from that month,
-/// anything on Dec 31 was missing from that year, and the day view, whose two
-/// bounds were the same midnight, matched a single instant and showed 0.00 for
-/// every category.
-DateTime _endOfDay(DateTime date) =>
-    DateTime(date.year, date.month, date.day, 23, 59, 59, 999);

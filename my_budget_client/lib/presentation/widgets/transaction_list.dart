@@ -25,8 +25,10 @@ import 'package:my_budget_client/core/utils/date_display.dart';
 import 'package:my_budget_client/core/utils/money_formatter.dart';
 import 'package:my_budget_client/presentation/widgets/generic/grouped_paginated_list.dart';
 import 'package:my_budget_client/presentation/widgets/generic/app_state_view.dart';
+import 'package:my_budget_client/presentation/widgets/generic/bloc_refresh_indicator.dart';
 import 'package:my_budget_client/core/utils/dialog_utils.dart';
 import 'package:my_budget_client/core/constants/app_constants.dart';
+import 'package:my_budget_client/core/enums/filter_enums.dart';
 import 'package:collection/collection.dart';
 
 class TransactionList extends StatefulWidget {
@@ -260,7 +262,13 @@ class _TransactionListState extends State<TransactionList> {
           }
           if (state.status == TransactionStatus.failure) {
             return AppStateView.error(
-              message: context.l10n.accountsLoadFailure,
+              message: context.l10n.failedToLoadData,
+              // A failed load left the screen with nothing to do about it:
+              // the list could only be reloaded by leaving the screen and
+              // coming back.
+              onRetry: () => context.read<TransactionsBloc>().add(
+                const InitialLoadTransactions(),
+              ),
             );
           }
           if (state.status == TransactionStatus.success &&
@@ -277,91 +285,98 @@ class _TransactionListState extends State<TransactionList> {
             child: Stack(
               children: [
                 RepaintBoundary(
-                  child: GroupedPaginatedList<TransactionCategory, DateTime>(
-                    items: state.transactions,
-                    hasMoreUp: state.hasMoreUp,
-                    hasMoreDown: state.hasMoreDown,
-                    onFetchMoreUp: () => context.read<TransactionsBloc>().add(
-                      const LoadTransactionsUp(),
+                  child: BlocRefreshIndicator<TransactionsBloc, TransactionsState>(
+                    onRefresh: () => context.read<TransactionsBloc>().add(
+                      const InitialLoadTransactions(),
                     ),
-                    onFetchMoreDown: () => context.read<TransactionsBloc>().add(
-                      const LoadTransactionsDown(),
-                    ),
-                    groupKeyGetter: (item) => DateTime(
-                      item.transaction.date.year,
-                      item.transaction.date.month,
-                      item.transaction.date.day,
-                    ),
-                    groupHeaderBuilder: (context, date) {
-                      final dailyTotal = state.dailyTotals[date] ?? 0.0;
-                      return _DateHeader(
-                        date: date,
-                        dailySum: dailyTotal,
-                        mainCurrencyCode: state.mainCurrencyCode,
-                        currencyDesignations: state.currencyDesignations,
-                      );
-                    },
-                    itemBuilder: (context, item) {
-                      final bloc = context.read<TransactionsBloc>();
-                      return TransactionListItem(
-                        transactionCategory: item,
-                        isSelected: state.selectedTransactionIds.contains(
-                          item.transaction.id,
-                        ),
-                        onTap: () {
-                          if (state.isSelectionModeActive) {
+                    isDone: (state) =>
+                        state.status == TransactionStatus.success ||
+                        state.status == TransactionStatus.failure,
+                    // Only once there is nothing older left to page in: while
+                    // there is, a drag at the top is the gesture that loads it,
+                    // and a refresh would throw the pages the user just walked
+                    // back through away to reload the first one.
+                    notificationPredicate: (notification) =>
+                        notification.depth == 0 && !state.hasMoreUp,
+                    child: GroupedPaginatedList<TransactionCategory, DateTime>(
+                      items: state.transactions,
+                      hasMoreUp: state.hasMoreUp,
+                      hasMoreDown: state.hasMoreDown,
+                      onFetchMoreUp: () => context.read<TransactionsBloc>().add(
+                        const LoadTransactionsUp(),
+                      ),
+                      onFetchMoreDown: () => context
+                          .read<TransactionsBloc>()
+                          .add(const LoadTransactionsDown()),
+                      groupKeyGetter: (item) => DateTime(
+                        item.transaction.date.year,
+                        item.transaction.date.month,
+                        item.transaction.date.day,
+                      ),
+                      groupHeaderBuilder: (context, date) {
+                        final dailyTotal = state.dailyTotals[date] ?? 0.0;
+                        return _DateHeader(
+                          date: date,
+                          dailySum: dailyTotal,
+                          mainCurrencyCode: state.mainCurrencyCode,
+                          currencyDesignations: state.currencyDesignations,
+                        );
+                      },
+                      itemBuilder: (context, item) {
+                        final bloc = context.read<TransactionsBloc>();
+                        return TransactionListItem(
+                          transactionCategory: item,
+                          isSelected: state.selectedTransactionIds.contains(
+                            item.transaction.id,
+                          ),
+                          onTap: () {
+                            if (state.isSelectionModeActive) {
+                              bloc.add(
+                                ToggleTransactionSelection(
+                                  item.transaction.id!,
+                                ),
+                              );
+                            } else {
+                              _openTransactionForm(
+                                context,
+                                transaction: item.transaction,
+                              );
+                            }
+                          },
+                          onLongPress: () {
+                            if (!state.isSelectionModeActive) {
+                              bloc.add(const ToggleSelectionMode(true));
+                            }
                             bloc.add(
                               ToggleTransactionSelection(item.transaction.id!),
                             );
-                          } else {
-                            _openTransactionForm(
-                              context,
-                              transaction: item.transaction,
-                            );
-                          }
-                        },
-                        onLongPress: () {
-                          if (!state.isSelectionModeActive) {
-                            bloc.add(const ToggleSelectionMode(true));
-                          }
-                          bloc.add(
-                            ToggleTransactionSelection(item.transaction.id!),
-                          );
-                        },
-                        onSecondaryTapUp: (details) {
-                          if (kIsWeb ||
-                              defaultTargetPlatform == TargetPlatform.macOS ||
-                              defaultTargetPlatform == TargetPlatform.linux ||
-                              defaultTargetPlatform == TargetPlatform.windows) {
-                            _showContextMenu(
-                              context,
-                              details.globalPosition,
-                              state.selectedTransactionIds.contains(
-                                item.transaction.id,
-                              ),
-                              item,
-                            );
-                          }
-                        },
-                        mainCurrencyCode: state.mainCurrencyCode,
-                        currencyDesignations: state.currencyDesignations,
-                      );
-                    },
-                    jumpToItemId: state.jumpToItemId,
-                    jumpToAlignment: state.jumpToAlignment,
-                    keyComparator: (a, b) {
-                      // Assuming Sort is available and has ascending/descending
-                      // If Sort is definitely OrderingMode from drift:
-                      // if (state.sort == OrderingMode.asc) return a.compareTo(b);
-                      // return b.compareTo(a);
-                      // But checking for 'Sort' enum.
-                      if (state.sort.toString().contains('ascending') ||
-                          state.sort.index == 0) {
-                        // Safety fallback if Enum name unkown
-                        return a.compareTo(b);
-                      }
-                      return b.compareTo(a);
-                    },
+                          },
+                          onSecondaryTapUp: (details) {
+                            if (kIsWeb ||
+                                defaultTargetPlatform == TargetPlatform.macOS ||
+                                defaultTargetPlatform == TargetPlatform.linux ||
+                                defaultTargetPlatform ==
+                                    TargetPlatform.windows) {
+                              _showContextMenu(
+                                context,
+                                details.globalPosition,
+                                state.selectedTransactionIds.contains(
+                                  item.transaction.id,
+                                ),
+                                item,
+                              );
+                            }
+                          },
+                          mainCurrencyCode: state.mainCurrencyCode,
+                          currencyDesignations: state.currencyDesignations,
+                        );
+                      },
+                      jumpToItemId: state.jumpToItemId,
+                      jumpToAlignment: state.jumpToAlignment,
+                      keyComparator: (a, b) => state.sort == Sort.ascending
+                          ? a.compareTo(b)
+                          : b.compareTo(a),
+                    ),
                   ),
                 ),
                 if (state.status == TransactionStatus.loading)
@@ -556,9 +571,15 @@ class TransactionListItem extends StatelessWidget {
           subtitle: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (transactionCategory.transaction.description.isNotEmpty) ...[
+              if (transactionCategory.transaction.hasDescription) ...[
                 Text(
                   transactionCategory.transaction.description,
+                  // A Column, not a Row: width is already bounded by the
+                  // ListTile subtitle slot, so ellipsis needs no Flexible
+                  // wrapper here. An SMS import can drop a whole bank message
+                  // in here, previously unbounded.
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
                 const SizedBox(height: 2),

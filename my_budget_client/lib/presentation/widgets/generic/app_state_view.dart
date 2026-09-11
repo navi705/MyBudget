@@ -11,6 +11,8 @@ import 'package:my_budget_client/core/extensions/context_extensions.dart';
 /// * [AppStateView.loading] — centered progress indicator.
 /// * [AppStateView.empty] — icon + message for "no data".
 /// * [AppStateView.error] — error icon + message + optional retry button.
+/// * [AppStateView.inlineError] — the same report on one row, for a form or a
+///   dialog where the surrounding column gives no height to center in.
 class AppStateView extends StatelessWidget {
   final _AppStateKind _kind;
   final String? message;
@@ -31,6 +33,13 @@ class AppStateView extends StatelessWidget {
     : _kind = _AppStateKind.error,
       icon = null;
 
+  const AppStateView.inlineError({
+    super.key,
+    required this.message,
+    this.onRetry,
+  }) : _kind = _AppStateKind.inlineError,
+       icon = null;
+
   @override
   Widget build(BuildContext context) {
     switch (_kind) {
@@ -40,6 +49,8 @@ class AppStateView extends StatelessWidget {
         return _buildEmpty(context);
       case _AppStateKind.error:
         return _buildError(context);
+      case _AppStateKind.inlineError:
+        return _buildInlineError(context);
     }
   }
 
@@ -95,6 +106,30 @@ class AppStateView extends StatelessWidget {
       ),
     );
   }
+
+  /// The error report a form field or a dialog row can hold: no [Center] and
+  /// no 48px icon, because the caller's column is as tall as its children and
+  /// centering in it either does nothing or overflows.
+  Widget _buildInlineError(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Icon(Icons.error_outline, size: 20, color: colorScheme.error),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            message ?? '',
+            style: TextStyle(color: colorScheme.onSurfaceVariant),
+          ),
+        ),
+        if (onRetry != null)
+          TextButton(
+            onPressed: onRetry,
+            child: Text(context.l10n.retryButton),
+          ),
+      ],
+    );
+  }
 }
 
-enum _AppStateKind { loading, empty, error }
+enum _AppStateKind { loading, empty, error, inlineError }

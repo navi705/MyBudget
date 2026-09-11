@@ -274,7 +274,7 @@ void showInflationDeleteConfirmation(
           },
           child: Text(
             l10n.deleteButton,
-            style: const TextStyle(color: Colors.red),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ),
       ],
@@ -335,7 +335,7 @@ class _SelectionAppBar extends StatelessWidget implements PreferredSizeWidget {
           MultiLevelTooltip(
             message: l10n.deleteSelectedButton,
             actionId: 'inflation_selection_delete',
-            description: l10n.deleteTransactionsDescription,
+            description: l10n.inflationDeleteConfirmMessage(selectionCount),
             child: IconButton(
               icon: const Icon(Icons.delete),
               onPressed: onDelete,

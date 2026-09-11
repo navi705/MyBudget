@@ -587,7 +587,20 @@ class SmsBloc extends Bloc<SmsEvent, SmsState>
       accountId: accountId,
       exchangeRate: finalExchangeRate,
       exchangeRatePreset: finalExchangeRate != null ? 1 : null,
-      needsReview: result.needsReview || uncertainCategory,
+      // A converted row is a guess twice over: that the money really landed
+      // in this account rather than one held in the currency the message
+      // names, and that the rate on file for that day is the one the bank
+      // used. Multiplying by it is the largest single decision this importer
+      // makes - a hundred becomes twelve thousand - and it used to be made in
+      // silence. Six incoming transfers imported that way put ~6.2M RSD of
+      // money that was never there into one account's balance, and nothing on
+      // any screen said where it came from.
+      //
+      // So it goes to the queue, which is exactly the set of rows the import
+      // could not file with confidence. Nothing is dropped or changed: the row
+      // is written as before and simply asks to be looked at.
+      needsReview:
+          result.needsReview || uncertainCategory || finalExchangeRate != null,
     );
 
     // Second guard, for the copies the id cannot see. The id check above only

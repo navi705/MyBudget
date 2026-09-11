@@ -731,6 +731,17 @@ class RecordingTransactionRepository implements TransactionRepository {
   );
 
   @override
+  Future<Map<DateTime, double>> getMonthlyNetFlowsInMainCurrency({
+    required String mainCurrencyCode,
+    DateTime? dateFrom,
+    DateTime? dateTo,
+  }) => _inner.getMonthlyNetFlowsInMainCurrency(
+    mainCurrencyCode: mainCurrencyCode,
+    dateFrom: dateFrom,
+    dateTo: dateTo,
+  );
+
+  @override
   Future<String?> getMostUsedAccountForCategory(
     String categoryId, {
     required DateTime since,
